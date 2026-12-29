@@ -1,5 +1,7 @@
 """What `mlflow run .` hands to main.py must reach every step of the pipeline."""
 
+import os
+import subprocess
 import sys
 from pathlib import Path
 
@@ -81,3 +83,21 @@ def test_relative_address_keeps_its_options(pipeline, tmp_path: Path, monkeypatc
         pipeline.absolute_sqlite_uri("sqlite:///data/mlflow.db?timeout=30")
         == f"sqlite:///{Path.cwd()}/data/mlflow.db?timeout=30"
     )
+
+
+def test_main_ignores_the_empty_argument_mlflow_run_passes(tmp_path: Path):
+    """Without `-P hydra_overrides=...`, the command MLflow runs is `python main.py ''`."""
+    result = subprocess.run(
+        [sys.executable, "main.py", "", "main.execute_steps=[]", f"hydra.run.dir={tmp_path}"],
+        capture_output=True,
+        text=True,
+        timeout=120,
+        cwd=PROJECT_ROOT,
+        env={
+            **os.environ,
+            "GCP_PROJECT_ID": "test-project",
+            "GCS_BUCKET_NAME": "test-bucket",
+            "MLFLOW_TRACKING_URI": f"sqlite:///{tmp_path / 'mlflow.db'}",
+        },
+    )
+    assert result.returncode == 0, result.stderr

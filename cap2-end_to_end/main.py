@@ -511,4 +511,6 @@ def go(config: DictConfig) -> None:
 
 
 if __name__ == "__main__":
+    # With no overrides, `mlflow run .` still passes an empty argument, and Hydra rejects it.
+    sys.argv = [argument for argument in sys.argv if argument]
     go()
