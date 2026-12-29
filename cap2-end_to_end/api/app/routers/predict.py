@@ -10,7 +10,7 @@ from fastapi import APIRouter, HTTPException, status
 from fastapi.responses import JSONResponse
 
 from app.core.model_loader import ModelLoader
-from app.core.wandb_logger import WandBLogger
+from app.core.prediction_logger import PredictionLogger
 from app.models.schemas import (
     ErrorResponse,
     PredictionRequest,
@@ -24,7 +24,7 @@ router = APIRouter(prefix="/api/v1", tags=["predictions"])
 
 # Global instances (initialized in main.py)
 model_loader: ModelLoader = None
-wandb_logger: WandBLogger = None
+prediction_logger: PredictionLogger = None
 
 
 def set_model_loader(loader: ModelLoader) -> None:
@@ -33,10 +33,10 @@ def set_model_loader(loader: ModelLoader) -> None:
     model_loader = loader
 
 
-def set_wandb_logger(logger_instance: WandBLogger) -> None:
-    """Set the global W&B logger instance."""
-    global wandb_logger
-    wandb_logger = logger_instance
+def set_prediction_logger(logger_instance: PredictionLogger) -> None:
+    """Set the global prediction logger instance."""
+    global prediction_logger
+    prediction_logger = logger_instance
 
 
 @router.post(
@@ -103,12 +103,11 @@ async def predict(request: PredictionRequest) -> PredictionResponse:
             for pred in predictions
         ]
 
-        # Log to W&B
-        if wandb_logger:
-            wandb_logger.log_prediction(
+        # Log to MLflow
+        if prediction_logger:
+            prediction_logger.log_prediction(
                 features=features_list,
                 predictions=[float(p) for p in predictions],
-                model_version=model_loader.model_version,
                 response_time_ms=response_time_ms,
             )
 
@@ -116,15 +115,15 @@ async def predict(request: PredictionRequest) -> PredictionResponse:
 
     except ValueError as e:
         logger.error(f"Validation error: {str(e)}")
-        if wandb_logger:
-            wandb_logger.log_error("validation_error", str(e), features_list)
+        if prediction_logger:
+            prediction_logger.log_error("validation")
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST, detail=f"Invalid input data: {str(e)}"
         )
     except Exception as e:
         logger.error(f"Prediction failed: {str(e)}")
-        if wandb_logger:
-            wandb_logger.log_error("prediction_error", str(e))
+        if prediction_logger:
+            prediction_logger.log_error("prediction")
         raise HTTPException(
             status_code=status.HTTP_500_INTERNAL_SERVER_ERROR, detail=f"Prediction failed: {str(e)}"
         )

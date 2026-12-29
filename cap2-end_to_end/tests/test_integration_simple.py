@@ -28,7 +28,7 @@ def test_main_pipeline_help_works():
 @pytest.mark.slow
 def test_check_environment_validation():
     """Test: Does environment validation catch missing vars?"""
-    # This should fail if WANDB_API_KEY is not set properly
+    # This should fail because the required GCP variables are not set
     result = subprocess.run(
         ["python", "main.py"],
         capture_output=True,

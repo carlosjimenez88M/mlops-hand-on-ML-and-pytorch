@@ -38,13 +38,6 @@ class ComponentSettings(BaseSettings):
     GCP_REGION: str = "us-central1"
     GOOGLE_APPLICATION_CREDENTIALS: Optional[str] = None
 
-    ###############################
-    # Weights & Biases
-    ###############################
-    WANDB_PROJECT: str = "housing-mlops-gcp"
-    WANDB_ENTITY: Optional[str] = None
-    WANDB_API_KEY: Optional[str] = None
-
     @property
     def gcs_bucket_uri(self) -> str:
         """URI completa del bucket"""

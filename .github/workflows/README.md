@@ -40,12 +40,9 @@ Monitoreo de drift por PSI.
 - `GCP_SA_KEY`
 - `GCP_PROJECT_ID`
 - `GCS_BUCKET_NAME`
-- `WANDB_API_KEY`
-- `WANDB_ENTITY` (opcional)
 
 ## Versiones de Actions (actualizadas)
 - `actions/checkout@v6`
-- `actions/setup-python@v6`
 - `astral-sh/setup-uv@v7`
 - `google-github-actions/auth@v3`
 - `actions/upload-artifact@v6`

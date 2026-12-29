@@ -1,0 +1,18 @@
+# The images are built from this folder, so nothing local may leak into them.
+.env
+.env.*
+!.env.example
+*.json.key
+.git
+.venv
+**/__pycache__
+.pytest_cache
+.ruff_cache
+.hydra
+mlflow.db
+mlruns
+outputs
+artifacts
+models
+**/models/trained
+*.log

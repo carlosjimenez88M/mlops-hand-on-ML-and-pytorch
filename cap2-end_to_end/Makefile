@@ -13,7 +13,7 @@ help:
 	@echo "🚀 Pipeline Execution:"
 	@echo "  make run-pipeline    - Run complete MLOps pipeline (Steps 1-5)"
 	@echo "  make run-mlflow      - Run pipeline through MLflow entrypoint"
-	@echo "  make run-sweep       - Run W&B Sweep for hyperparameter optimization"
+	@echo "  make run-sweep       - Run the Optuna hyperparameter sweep"
 	@echo "  make run-promote     - Promote latest Staging model to Production"
 	@echo "  make monitor-drift   - Run PSI drift monitoring report from GCS"
 	@echo "  make test-config     - Test pipeline configuration"
@@ -93,9 +93,9 @@ run-preprocessing: install
 	@echo "Running preprocessing step..."
 	@uv run python main.py main.execute_steps=[02_preprocessing_and_imputation]
 
-# Run W&B Sweep for hyperparameter optimization
+# Run the Optuna hyperparameter sweep
 run-sweep: install
-	@echo "Running W&B Sweep for hyperparameter optimization..."
+	@echo "Running the Optuna hyperparameter sweep..."
 	@echo "This runs step 06 with Bayesian optimization on the selected base model"
 	@uv run python main.py main.execute_steps='["06_sweep"]'
 
@@ -171,7 +171,7 @@ docker-run:
 # Build API Docker image
 api-build:
 	@echo "Building API Docker image..."
-	cd api && docker build -t housing-api:latest .
+	docker build -t housing-api:latest -f api/Dockerfile .
 
 # Start services with docker-compose
 compose-up:
@@ -247,7 +247,7 @@ streamlit-local: streamlit-install
 # Build Streamlit Docker image
 streamlit-build:
 	@echo "Building Streamlit Docker image..."
-	cd streamlit_app && docker build -t housing-streamlit:latest .
+	docker build -t housing-streamlit:latest -f streamlit_app/Dockerfile .
 
 # Run full stack locally (API + Streamlit in parallel)
 run-full-stack:

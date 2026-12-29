@@ -17,13 +17,13 @@ FastAPI service for predicting California housing prices using trained ML models
 
 1. **Install dependencies**:
 ```bash
-cd api
-pip install -r requirements.txt
+uv sync --extra api
 ```
 
 2. **Run the API**:
 ```bash
-uvicorn app.main:app --reload --port 8080
+cd api
+uv run uvicorn app.main:app --reload --port 8080
 ```
 
 3. **Access the API**:
@@ -168,68 +168,29 @@ Configuration is managed through environment variables:
 | `GCS_BUCKET` | GCS bucket for model storage | "" |
 | `GCS_MODEL_PATH` | Path to model in GCS | models/05-selection/randomforest_best.pkl |
 | `MODEL_PATH` | Local model path | models/best_model.pkl |
-| `WANDB_API_KEY` | W&B API key for logging | "" |
-| `WANDB_PROJECT` | W&B project name | housing-mlops-api |
+| `MLFLOW_TRACKING_URI` | MLflow server for the registry and prediction logs | "" |
+| `MLFLOW_PREDICTION_EXPERIMENT` | Experiment for prediction logs (empty disables them) | housing-api-predictions |
 
 Create a `.env` file in the project root:
 
 ```bash
 GCS_BUCKET_NAME=your-bucket-name
 GCP_PROJECT_ID=your-project-id
-WANDB_API_KEY=your-wandb-key
-WANDB_PROJECT=housing-mlops-api
+MLFLOW_TRACKING_URI=http://localhost:5000
 ```
 
-## Weights & Biases Monitoring
+## Prediction Monitoring with MLflow
 
-The API automatically logs predictions and performance metrics to Weights & Biases for production monitoring.
+When `MLFLOW_TRACKING_URI` is set, the API opens one run in `housing-api-predictions` at startup
+and logs one point per request, from a background thread:
 
-### What Gets Logged
+- `prediction_count`, `prediction_mean`, `prediction_min`, `prediction_max`
+- `input_median_income_mean`, to tell a change in the inputs from a change in the model
+- `response_time_ms`
+- `errors_validation`, `errors_prediction`
 
-1. **Prediction Metrics**:
-   - Number of predictions per request
-   - Mean, min, max predicted values
-   - Response time (milliseconds)
-   - Model version used
-
-2. **Feature Distributions**:
-   - Input feature values (sampled for batch requests)
-   - Helps detect data drift
-
-3. **Errors**:
-   - Validation errors
-   - Prediction failures
-   - Error counts and types
-
-4. **Health Checks**:
-   - API status
-   - Model loaded status
-
-### Enable W&B Logging
-
-Set the `WANDB_API_KEY` environment variable:
-
-```bash
-export WANDB_API_KEY=your-key-here
-```
-
-The API will automatically initialize W&B logging on startup and log all predictions.
-
-### View Metrics
-
-Go to your W&B dashboard:
-```
-https://wandb.ai/your-username/housing-mlops-api
-```
-
-### Disable W&B Logging
-
-To disable W&B logging:
-```bash
-unset WANDB_API_KEY
-```
-
-Or set it to an empty string in your `.env` file.
+The run is tagged with `model_version`. Raw features are not stored. To turn logging off, set
+`MLFLOW_PREDICTION_EXPERIMENT` to an empty string.
 
 ### Production Monitoring Use Cases
 
@@ -284,7 +245,9 @@ export GCS_BUCKET_NAME=your-bucket-name
 
 1. **Build container image**:
 ```bash
-gcloud builds submit --tag gcr.io/PROJECT_ID/housing-price-api
+# From the project root
+gcloud builds submit --config cloudbuild.yaml \
+  --substitutions _DOCKERFILE=api/Dockerfile,_IMAGE=gcr.io/PROJECT_ID/housing-price-api .
 ```
 
 2. **Deploy to Cloud Run**:
@@ -374,7 +337,6 @@ api/
     conftest.py            # Test fixtures
     test_api.py            # API tests
  Dockerfile                 # Container definition
- requirements.txt           # Python dependencies
  pytest.ini                 # Pytest configuration
  deploy_to_cloudrun.sh     # Deployment script
  cloudrun.yaml             # Cloud Run config

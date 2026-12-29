@@ -360,8 +360,8 @@ class TestDataDownloaderModule:
         with pytest.raises(requests.RequestException):
             downloader.download_to_memory()
 
-    def test_create_wandb_metadata(self, download_config_dict, mock_gcs_client, monkeypatch):
-        """Test creation of W&B metadata."""
+    def test_create_dataset_metadata(self, download_config_dict, mock_gcs_client, monkeypatch):
+        """Test creation of dataset metadata."""
         monkeypatch.setattr("downloader.storage.Client", lambda: mock_gcs_client["client"])
 
         config = DownloadConfig(**download_config_dict)
@@ -382,7 +382,7 @@ class TestDataDownloaderModule:
             success=True,
         )
 
-        metadata = downloader.create_wandb_metadata(result)
+        metadata = downloader.create_dataset_metadata(result)
 
         assert metadata.original_url == str(config.file_url)
         assert metadata.gcs_uri == result.gcs_uri

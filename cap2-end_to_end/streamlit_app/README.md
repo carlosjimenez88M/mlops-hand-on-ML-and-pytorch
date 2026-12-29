@@ -16,14 +16,14 @@ Interactive web interface for predicting California housing prices.
 ### Local Development
 
 ```bash
-# Install dependencies
-pip install -r requirements.txt
+# Install dependencies (from the project root)
+uv sync --extra streamlit
 
 # Set API URL (default: http://localhost:8080)
 export API_URL=http://localhost:8080
 
 # Run Streamlit
-streamlit run app.py
+uv run streamlit run streamlit_app/app.py
 ```
 
 Access at: http://localhost:8501
@@ -32,7 +32,7 @@ Access at: http://localhost:8501
 
 ```bash
 # Build image
-docker build -t housing-streamlit:latest .
+docker build -t housing-streamlit:latest -f streamlit_app/Dockerfile .
 
 # Run container
 docker run -d \
@@ -98,7 +98,6 @@ ML Model (scikit-learn)
 ```
 streamlit_app/
 ├── app.py              # Main Streamlit application
-├── requirements.txt    # Python dependencies
 ├── Dockerfile          # Container image
 ├── .streamlit/         # Streamlit config (generated)
 └── README.md           # This file
@@ -119,7 +118,7 @@ streamlit_app/
 cd api && uvicorn app.main:app --port 8080
 
 # 2. Start Streamlit
-streamlit run app.py
+uv run streamlit run streamlit_app/app.py
 
 # 3. Test predictions in browser
 ```
@@ -158,7 +157,9 @@ kill -9 <PID>
 
 ```bash
 # Build and push
-gcloud builds submit --tag gcr.io/PROJECT_ID/housing-streamlit:latest
+# From the project root
+gcloud builds submit --config cloudbuild.yaml \
+  --substitutions _DOCKERFILE=streamlit_app/Dockerfile,_IMAGE=gcr.io/PROJECT_ID/housing-streamlit:latest .
 
 # Deploy
 gcloud run deploy housing-streamlit \

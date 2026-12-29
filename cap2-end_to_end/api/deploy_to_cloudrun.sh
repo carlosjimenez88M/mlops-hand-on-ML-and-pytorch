@@ -52,7 +52,9 @@ gcloud services enable \
 
 # Build container image with Cloud Build
 echo -e "${GREEN}Building container image...${NC}"
-gcloud builds submit --tag ${IMAGE_NAME}
+PROJECT_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+gcloud builds submit --config "${PROJECT_ROOT}/cloudbuild.yaml" \
+    --substitutions "_DOCKERFILE=api/Dockerfile,_IMAGE=${IMAGE_NAME}" "${PROJECT_ROOT}"
 
 # Deploy to Cloud Run
 echo -e "${GREEN}Deploying to Cloud Run...${NC}"

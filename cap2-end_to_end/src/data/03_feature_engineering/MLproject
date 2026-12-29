@@ -5,7 +5,7 @@ entry_points:
     parameters:
       input_artifact_name:
         type: string
-        description: "Name of the input artifact from W&B"
+        description: "Name of the input artifact"
 
       gcs_input_path:
         type: string
@@ -24,7 +24,7 @@ entry_points:
       artifact_name:
         type: string
         default: "housing_features"
-        description: "Name of the output artifact in W&B"
+        description: "Name of the output artifact"
 
       artifact_type:
         type: string
@@ -40,10 +40,6 @@ entry_points:
         type: string
         description: "GCS bucket name"
 
-      wandb_project:
-        type: string
-        default: "housing-mlops-gcp"
-        description: "W&B Project"
 
       n_clusters:
         type: float
@@ -75,7 +71,6 @@ entry_points:
         --artifact_type {artifact_type} \
         --artifact_description {artifact_description} \
         --bucket_name {bucket_name} \
-        --wandb_project {wandb_project} \
         --n_clusters {n_clusters} \
         --gamma {gamma} \
         --random_state {random_state} \

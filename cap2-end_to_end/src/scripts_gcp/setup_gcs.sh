@@ -109,10 +109,6 @@ echo " Artifacts & Metrics:"
 echo "  → artifacts/mlflow/"
 gsutil cp /tmp/gcs_structure/.gitkeep gs://$BUCKET_NAME/artifacts/mlflow/.gitkeep 2>/dev/null || true
 
-# W&B artifacts references
-echo "  → artifacts/wandb/"
-gsutil cp /tmp/gcs_structure/.gitkeep gs://$BUCKET_NAME/artifacts/wandb/.gitkeep 2>/dev/null || true
-
 # Metrics and plots
 echo "  → metrics/plots/"
 gsutil cp /tmp/gcs_structure/.gitkeep gs://$BUCKET_NAME/metrics/plots/.gitkeep 2>/dev/null || true
@@ -163,16 +159,13 @@ echo "   GCP_PROJECT_ID=$PROJECT_ID"
 echo "   GCP_REGION=$REGION"
 echo ""
 echo "2. Instala dependencias:"
-echo "   pip install -r requirements.txt"
+echo "   uv sync"
 echo ""
-echo "3. Configura Weights & Biases:"
-echo "   wandb login"
-echo ""
-echo "4. Ejecuta el pipeline de descarga de datos:"
+echo "3. Ejecuta el pipeline de descarga de datos:"
 echo "   python src/data/01_download_data/main.py \\"
 echo "     --bucket_name $BUCKET_NAME"
 echo ""
-echo "5. Ejecuta el pipeline de preprocessing:"
+echo "4. Ejecuta el pipeline de preprocessing:"
 echo "   python src/data/02_preprocessing_and_imputation/main.py \\"
 echo "     --bucket_name $BUCKET_NAME \\"
 echo "     --gcs_input_path data/01-raw/housing.csv"

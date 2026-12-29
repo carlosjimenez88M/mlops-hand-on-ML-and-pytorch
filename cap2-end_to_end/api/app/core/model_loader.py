@@ -103,8 +103,7 @@ class ModelLoader:
             from google.cloud import storage
         except ImportError:
             raise ImportError(
-                "google-cloud-storage is required for GCS loading. "
-                "Install with: pip install google-cloud-storage"
+                "google-cloud-storage is required for GCS loading. Install with: uv sync"
             )
 
         logger.info(f"Loading model from GCS: gs://{bucket_name}/{blob_path}")
@@ -152,9 +151,7 @@ class ModelLoader:
             import mlflow.sklearn
             from mlflow.exceptions import MlflowException
         except ImportError:
-            raise ImportError(
-                "mlflow is required for MLflow model loading. Install with: pip install mlflow"
-            )
+            raise ImportError("mlflow is required for MLflow model loading. Install with: uv sync")
 
         if tracking_uri:
             mlflow.set_tracking_uri(tracking_uri)
@@ -169,9 +166,10 @@ class ModelLoader:
 
                 client = MlflowClient()
                 try:
-                    client.get_model_version_by_alias(name=model_name, alias=alias)
-                    model_uri = f"models:/{model_name}@{alias}"
-                    logger.info(f"Loading model from MLflow alias: {model_uri}")
+                    # Load by number: the alias can move while this process keeps serving.
+                    aliased = client.get_model_version_by_alias(name=model_name, alias=alias)
+                    model_uri = f"models:/{model_name}/{aliased.version}"
+                    logger.info(f"MLflow alias '{alias}' points to {model_uri}")
                 except MlflowException:
                     model_uri = f"models:/{model_name}/{stage}"
                     logger.info(

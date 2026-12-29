@@ -14,7 +14,6 @@ from typing import Dict, Optional, Tuple
 
 import matplotlib.pyplot as plt
 import pandas as pd
-import wandb
 from google.cloud import storage
 from sklearn.model_selection import train_test_split
 
@@ -216,12 +215,12 @@ class DataSegregator:
 
     def create_statistics_table(
         self, train_data: pd.DataFrame, test_data: pd.DataFrame
-    ) -> wandb.Table:
+    ) -> Optional[pd.DataFrame]:
         """
-        Create W&B Table comparing train/test statistics.
+        Build a table comparing train/test statistics.
 
         Returns:
-            wandb.Table with comparative statistics
+            DataFrame with comparative statistics, or None if it cannot be built
         """
         try:
             # Get numeric columns
@@ -251,9 +250,8 @@ class DataSegregator:
                     ]
                 )
 
-            # Create W&B Table
             columns = ["Feature", "Train Mean", "Test Mean", "Mean Diff %", "Train Std", "Test Std"]
-            table = wandb.Table(columns=columns, data=stats_data)
+            table = pd.DataFrame(stats_data, columns=columns)
 
             logger.info("Statistics table created")
             return table

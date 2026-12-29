@@ -486,7 +486,7 @@ with st.sidebar:
         - Frontend: Streamlit
         - Backend: FastAPI
         - ML: scikit-learn
-        - Tracking: MLflow + W&B
+        - Tracking: MLflow
         - Deployment: Docker + Cloud Run
 
         **Source Code**: [GitHub](https://github.com/your-repo)
