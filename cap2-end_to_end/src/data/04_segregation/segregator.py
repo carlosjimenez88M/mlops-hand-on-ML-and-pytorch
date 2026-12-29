@@ -138,6 +138,11 @@ class DataSegregator:
             test_data = X_test.copy()
             test_data[self.config.target_column] = y_test
 
+            # The files are written without an index. Drop it here too, or MLflow's digest
+            # of these frames won't match the digest of the same rows read back.
+            train_data = train_data.reset_index(drop=True)
+            test_data = test_data.reset_index(drop=True)
+
             logger.info(f"Train set: {train_data.shape[0]} samples")
             logger.info(f"Test set: {test_data.shape[0]} samples")
 

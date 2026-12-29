@@ -214,11 +214,12 @@ def test_step03_step07_and_api_share_fitted_preprocessing(tmp_path: Path, monkey
         monkeypatch.setattr(step07_main.mlflow, "log_params", lambda *args, **kwargs: None)
         monkeypatch.setattr(step07_main.mlflow, "log_metrics", lambda *args, **kwargs: None)
         monkeypatch.setattr(step07_main.mlflow, "log_artifact", lambda *args, **kwargs: None)
-        monkeypatch.setattr(
-            step07_main.mlflow.sklearn,
-            "log_model",
-            lambda model, artifact_path: logged_mlflow_models.append(model),
-        )
+
+        def _fake_log_model(model, name):
+            logged_mlflow_models.append(model)
+            return SimpleNamespace(model_uri="models:/m-123", model_id="m-123")
+
+        monkeypatch.setattr(step07_main.mlflow.sklearn, "log_model", _fake_log_model)
 
         fake_mlflow_client = MagicMock()
         fake_mlflow_client.create_model_version.return_value = SimpleNamespace(version="1")
@@ -257,6 +258,10 @@ def test_step03_step07_and_api_share_fitted_preprocessing(tmp_path: Path, monkey
     assert len(logged_mlflow_models) == 1
     assert isinstance(logged_mlflow_models[0], Pipeline)
     assert set(logged_mlflow_models[0].named_steps) == {"preprocessing", "model"}
+
+    # The registry must hold the address MLflow returned; "runs:/..." fails through a server.
+    registered = fake_mlflow_client.create_model_version.call_args.kwargs
+    assert registered["source"] == "models:/m-123"
 
     local_model_path = tmp_path / "models" / "trained" / "housing_price_model.pkl"
     assert local_model_path.exists()
