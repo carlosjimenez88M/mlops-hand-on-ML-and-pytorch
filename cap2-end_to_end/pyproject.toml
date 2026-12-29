@@ -45,6 +45,28 @@ streamlit = [
     "plotly==5.18.0",
 ]
 
+# What each image installs. Names only: the versions are the ones in uv.lock,
+# so the API runs the same scikit-learn and MLflow that trained the model.
+[dependency-groups]
+serve = [
+    "fastapi",
+    "google-cloud-storage",
+    "mlflow",
+    "numpy",
+    "pandas",
+    "pydantic",
+    "pydantic-settings",
+    "python-dotenv",
+    "scikit-learn",
+    "uvicorn[standard]",
+]
+ui = [
+    "pandas",
+    "plotly",
+    "requests",
+    "streamlit",
+]
+
 [build-system]
 requires = ["setuptools>=45", "wheel"]
 build-backend = "setuptools.build_meta"

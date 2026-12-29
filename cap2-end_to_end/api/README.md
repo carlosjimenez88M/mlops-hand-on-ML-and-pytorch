@@ -17,13 +17,13 @@ FastAPI service for predicting California housing prices using trained ML models
 
 1. **Install dependencies**:
 ```bash
-cd api
-pip install -r requirements.txt
+uv sync --extra api
 ```
 
 2. **Run the API**:
 ```bash
-uvicorn app.main:app --reload --port 8080
+cd api
+uv run uvicorn app.main:app --reload --port 8080
 ```
 
 3. **Access the API**:
@@ -245,7 +245,9 @@ export GCS_BUCKET_NAME=your-bucket-name
 
 1. **Build container image**:
 ```bash
-gcloud builds submit --tag gcr.io/PROJECT_ID/housing-price-api
+# From the project root
+gcloud builds submit --config cloudbuild.yaml \
+  --substitutions _DOCKERFILE=api/Dockerfile,_IMAGE=gcr.io/PROJECT_ID/housing-price-api .
 ```
 
 2. **Deploy to Cloud Run**:
@@ -335,7 +337,6 @@ api/
     conftest.py            # Test fixtures
     test_api.py            # API tests
  Dockerfile                 # Container definition
- requirements.txt           # Python dependencies
  pytest.ini                 # Pytest configuration
  deploy_to_cloudrun.sh     # Deployment script
  cloudrun.yaml             # Cloud Run config

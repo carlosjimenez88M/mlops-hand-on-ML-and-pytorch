@@ -104,7 +104,7 @@ class ModelLoader:
         except ImportError:
             raise ImportError(
                 "google-cloud-storage is required for GCS loading. "
-                "Install with: pip install google-cloud-storage"
+                "Install with: uv sync"
             )
 
         logger.info(f"Loading model from GCS: gs://{bucket_name}/{blob_path}")
@@ -153,7 +153,7 @@ class ModelLoader:
             from mlflow.exceptions import MlflowException
         except ImportError:
             raise ImportError(
-                "mlflow is required for MLflow model loading. Install with: pip install mlflow"
+                "mlflow is required for MLflow model loading. Install with: uv sync"
             )
 
         if tracking_uri:

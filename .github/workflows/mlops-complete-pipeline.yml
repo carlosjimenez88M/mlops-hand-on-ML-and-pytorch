@@ -62,15 +62,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install dependencies
         working-directory: ${{ env.WORKING_DIR }}
@@ -113,15 +109,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install dependencies
         working-directory: ${{ env.WORKING_DIR }}
@@ -156,7 +148,7 @@ jobs:
         id: extract-model
         working-directory: ${{ env.WORKING_DIR }}
         run: |
-          uv run python - <<'PY'
+          uv run --no-project python - <<'PY'
           import os
           from pathlib import Path
           import yaml
@@ -202,15 +194,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install dependencies
         working-directory: ${{ env.WORKING_DIR }}
@@ -263,13 +251,19 @@ jobs:
           name: training-run-artifacts
           path: .
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
       - name: Build API image
         uses: docker/build-push-action@v6
         with:
-          context: ./cap2-end_to_end/api
+          context: ./cap2-end_to_end
+          file: ./cap2-end_to_end/api/Dockerfile
           push: false
           load: true
           tags: housing-mlops-api:test
@@ -290,7 +284,7 @@ jobs:
           done
 
           cat /tmp/health.json
-          uv run python - <<'PY'
+          uv run --no-project python - <<'PY'
           import json
           from pathlib import Path
 

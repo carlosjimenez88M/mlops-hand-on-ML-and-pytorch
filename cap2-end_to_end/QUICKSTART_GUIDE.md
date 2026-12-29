@@ -708,8 +708,9 @@ mlflow ui --port 5000
 
 ```bash
 # 1. Build y push imagen
-cd api
-gcloud builds submit --tag gcr.io/<PROJECT_ID>/housing-api:latest
+# From the project root
+gcloud builds submit --config cloudbuild.yaml \
+  --substitutions _DOCKERFILE=api/Dockerfile,_IMAGE=gcr.io/<PROJECT_ID>/housing-api:latest .
 
 # 2. Deploy a Cloud Run
 gcloud run deploy housing-price-api \
@@ -729,8 +730,9 @@ gcloud run services describe housing-price-api --region us-central1 --format 'va
 
 ```bash
 # 1. Build y push imagen
-cd streamlit_app
-gcloud builds submit --tag gcr.io/<PROJECT_ID>/housing-streamlit:latest
+# From the project root
+gcloud builds submit --config cloudbuild.yaml \
+  --substitutions _DOCKERFILE=streamlit_app/Dockerfile,_IMAGE=gcr.io/<PROJECT_ID>/housing-streamlit:latest .
 
 # 2. Deploy a Cloud Run
 gcloud run deploy housing-streamlit \

@@ -43,7 +43,6 @@ Monitoreo de drift por PSI.
 
 ## Versiones de Actions (actualizadas)
 - `actions/checkout@v6`
-- `actions/setup-python@v6`
 - `astral-sh/setup-uv@v7`
 - `google-github-actions/auth@v3`
 - `actions/upload-artifact@v6`

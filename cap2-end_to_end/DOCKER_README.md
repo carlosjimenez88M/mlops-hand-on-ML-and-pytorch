@@ -421,8 +421,11 @@ cd api
 ./deploy_to_cloudrun.sh
 
 # Or manually:
+# From the project root
+gcloud builds submit --config cloudbuild.yaml \
+  --substitutions _DOCKERFILE=api/Dockerfile,_IMAGE=gcr.io/PROJECT_ID/housing-api:latest .
 gcloud run deploy housing-price-api \
-  --source . \
+  --image gcr.io/PROJECT_ID/housing-api:latest \
   --platform managed \
   --region us-central1 \
   --allow-unauthenticated
@@ -531,7 +534,7 @@ experiment: number of districts, mean/min/max price, mean income of the inputs a
 
 - `docker-compose.yaml` - Container orchestration configuration
 - `api/Dockerfile` - API container build instructions
-- `api/requirements.txt` - Python dependencies
+- `pyproject.toml` and `uv.lock` - Python dependencies of every image
 - `test_docker_api.sh` - Automated test script
 - `.env` - Environment variables (not in git)
 

@@ -89,20 +89,13 @@ def handler(request):
     return asgi_adapter.handle_request(app, request)
 ```
 
-### 2. Update requirements.txt
+### 2. Export requirements.txt
 
-Create `api/requirements.txt`:
-```txt
-fastapi==0.109.0
-uvicorn[standard]==0.27.0
-pydantic==2.5.3
-pydantic-settings==2.1.0
-scikit-learn>=1.0.0
-pandas>=2.0.0
-numpy>=1.20.0
-google-cloud-storage>=2.0.0
-mlflow>=2.0.0
-functions-framework==3.*
+Cloud Functions reads a `requirements.txt`. Generate it from `uv.lock` right before deploying,
+and don't commit it:
+```bash
+uv export --frozen --no-hashes --no-emit-project --only-group serve -o api/requirements.txt
+echo "functions-framework==3.*" >> api/requirements.txt
 ```
 
 ### 3. Create Cloud Function Configuration
@@ -503,7 +496,9 @@ For production workloads, consider **Cloud Run** instead:
 
 ```bash
 # Build container
-gcloud builds submit --tag gcr.io/YOUR_PROJECT_ID/housing-api:latest ./api
+# From the project root
+gcloud builds submit --config cloudbuild.yaml \
+  --substitutions _DOCKERFILE=api/Dockerfile,_IMAGE=gcr.io/YOUR_PROJECT_ID/housing-api:latest .
 
 # Deploy to Cloud Run
 gcloud run deploy housing-api \

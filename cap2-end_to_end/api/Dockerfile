@@ -1,6 +1,7 @@
 # =================================================================
 # Dockerfile for Housing Price Prediction API
 # Purpose: Production-ready FastAPI service for Cloud Run deployment
+# Build from the project root: docker build -f api/Dockerfile .
 # Author: Carlos Daniel Jiménez
 # =================================================================
 
@@ -17,15 +18,17 @@ RUN apt-get update && apt-get install -y \
     curl \
     && rm -rf /var/lib/apt/lists/*
 
-# Copy requirements first for better caching
-COPY requirements.txt .
+# uv, pinned, from its official image
+COPY --from=ghcr.io/astral-sh/uv:0.12.17 /uv /bin/uv
+ENV UV_PYTHON_DOWNLOADS=never UV_LINK_MODE=copy UV_COMPILE_BYTECODE=1
 
-# Install Python dependencies
-RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+# Install the locked dependencies first for better caching
+COPY pyproject.toml uv.lock ./
+RUN uv sync --frozen --no-install-project --only-group serve
+ENV PATH="/app/.venv/bin:$PATH"
 
 # Copy application code
-COPY app/ ./app/
+COPY api/app/ ./app/
 
 # Create models directory
 RUN mkdir -p models

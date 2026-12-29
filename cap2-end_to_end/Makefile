@@ -171,7 +171,7 @@ docker-run:
 # Build API Docker image
 api-build:
 	@echo "Building API Docker image..."
-	cd api && docker build -t housing-api:latest .
+	docker build -t housing-api:latest -f api/Dockerfile .
 
 # Start services with docker-compose
 compose-up:
@@ -247,7 +247,7 @@ streamlit-local: streamlit-install
 # Build Streamlit Docker image
 streamlit-build:
 	@echo "Building Streamlit Docker image..."
-	cd streamlit_app && docker build -t housing-streamlit:latest .
+	docker build -t housing-streamlit:latest -f streamlit_app/Dockerfile .
 
 # Run full stack locally (API + Streamlit in parallel)
 run-full-stack:

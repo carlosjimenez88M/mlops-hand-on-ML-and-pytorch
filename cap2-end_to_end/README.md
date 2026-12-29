@@ -256,9 +256,13 @@ docker run -p 8000:8000 \
 
 #### Cloud Run (Recommended)
 ```bash
-# Deploy to Cloud Run
+# Build the image, then deploy to Cloud Run
+# From the project root
+gcloud builds submit --config cloudbuild.yaml \
+  --substitutions _DOCKERFILE=api/Dockerfile,_IMAGE=gcr.io/PROJECT_ID/housing-api:latest .
+
 gcloud run deploy housing-price-api \
-  --source api/ \
+  --image gcr.io/PROJECT_ID/housing-api:latest \
   --platform managed \
   --region us-central1 \
   --allow-unauthenticated
@@ -325,7 +329,7 @@ uv run --extra api pytest api/tests/ -v
 GitHub Actions workflows in `.github/workflows/`:
 - `mlops-complete-pipeline.yml` - Quality gate + pipeline manual 01-07 + promotion opcional
 - `mlops-model-monitoring.yml` - Drift monitoring semanal/manual (PSI)
-- Actions modernas (`checkout@v6`, `setup-python@v6`, `setup-uv@v7`, `auth@v3`)
+- Actions modernas (`checkout@v6`, `setup-uv@v7`, `auth@v3`)
 
 ---
 

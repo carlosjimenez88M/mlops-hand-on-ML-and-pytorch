@@ -157,7 +157,7 @@ def check_dependencies():
 
     if missing:
         print("\n  Install missing packages:")
-        print(f"   pip install {' '.join(missing)}")
+        print(f"   uv add {' '.join(missing)}")
         return False
 
     return True
