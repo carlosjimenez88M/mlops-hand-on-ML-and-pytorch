@@ -16,11 +16,11 @@ from datetime import datetime
 from pathlib import Path
 
 import matplotlib.pyplot as plt
+import wandb
 from config import settings
 from preprocessor import DataPreprocessor
 from pydantic import ValidationError
 
-import wandb
 from models import PreprocessingConfig
 
 # ================================#

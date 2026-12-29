@@ -18,10 +18,11 @@ import numpy as np
 import pandas as pd
 import wandb
 from google.cloud import storage
-from models import FeatureEngineeringConfig, TransformationResult
 from sklearn.cluster import KMeans
 from sklearn.compose import ColumnTransformer
 from sklearn.metrics import calinski_harabasz_score
+
+from models import FeatureEngineeringConfig, TransformationResult
 
 PROJECT_ROOT = Path(__file__).resolve().parents[3]
 API_DIR = PROJECT_ROOT / "api"

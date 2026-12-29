@@ -9,9 +9,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
+import wandb
 import yaml
 
-import wandb
 from models import SupportedModelType, SweepBestParams, SweepExecutionConfig, SweepRunSummary
 from utils import (
     GCSDataRepository,

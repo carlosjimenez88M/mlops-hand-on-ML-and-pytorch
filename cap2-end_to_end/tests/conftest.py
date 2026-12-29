@@ -4,6 +4,7 @@ Author: Carlos Daniel Jiménez
 Date: 2025-01-13
 """
 
+import os
 import sys
 from pathlib import Path
 from unittest.mock import MagicMock, Mock
@@ -12,6 +13,9 @@ import numpy as np
 import pandas as pd
 import pytest
 from google.cloud import storage
+
+# Step configs read this at import time; tests never reach the real bucket.
+os.environ.setdefault("GCS_BUCKET_NAME", "test-bucket")
 
 # Add src directories to path - order matters!
 project_root = Path(__file__).parent.parent

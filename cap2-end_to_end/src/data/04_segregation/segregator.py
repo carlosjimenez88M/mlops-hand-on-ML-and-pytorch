@@ -14,10 +14,10 @@ from typing import Dict, Optional, Tuple
 
 import matplotlib.pyplot as plt
 import pandas as pd
+import wandb
 from google.cloud import storage
 from sklearn.model_selection import train_test_split
 
-import wandb
 from models import SegregationConfig, SegregationResult
 
 try:
