@@ -66,6 +66,20 @@ def validate_environment_variables() -> None:
     print("=" * 70 + "\n")
 
 
+def absolute_sqlite_uri(uri: str) -> str:
+    """
+    Anchor a relative SQLite address to the current folder. Any other address is left alone.
+
+    `mlflow run .` hands down its default, `sqlite:///mlflow.db`. Every step runs in its own
+    folder, so a relative path would open a new, empty database in each one.
+    """
+    prefix = "sqlite:///"
+    path = uri.removeprefix(prefix)
+    if not uri.startswith(prefix) or path in {"", ":memory:"} or Path(path).is_absolute():
+        return uri
+    return f"{prefix}{Path.cwd() / path}"
+
+
 def setup_environment(config: DictConfig) -> None:
     """
     Setup environment variables for the pipeline execution.
@@ -75,11 +89,9 @@ def setup_environment(config: DictConfig) -> None:
     """
     # Configure MLflow tracking backend.
     # Use SQLite by default to avoid deprecated filesystem backend warnings.
-    tracking_uri = os.getenv("MLFLOW_TRACKING_URI")
-    if not tracking_uri:
-        default_tracking_uri = f"sqlite:///{(PROJECT_ROOT / 'mlflow.db').resolve()}"
-        os.environ["MLFLOW_TRACKING_URI"] = default_tracking_uri
-        tracking_uri = default_tracking_uri
+    default_tracking_uri = f"sqlite:///{(PROJECT_ROOT / 'mlflow.db').resolve()}"
+    tracking_uri = absolute_sqlite_uri(os.getenv("MLFLOW_TRACKING_URI") or default_tracking_uri)
+    os.environ["MLFLOW_TRACKING_URI"] = tracking_uri
     os.environ.setdefault("MLFLOW_REGISTRY_URI", tracking_uri)
 
     import mlflow
