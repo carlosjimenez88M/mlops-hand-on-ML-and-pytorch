@@ -109,9 +109,10 @@ class RegistrationWorkflow:
             raise RuntimeError("No active MLflow run available for registration")
 
         run_id = run.info.run_id
-        model_uri = f"runs:/{run_id}/model"
-
-        mlflow.sklearn.log_model(model, "model")
+        # MLflow 3 stores the model outside the run's artifacts. Register the address it
+        # returns: through a tracking server, "runs:/<run_id>/model" can't be downloaded.
+        logged_model = mlflow.sklearn.log_model(model, name="model")
+        model_uri = logged_model.model_uri
 
         try:
             client.create_registered_model(
@@ -126,7 +127,10 @@ class RegistrationWorkflow:
                 raise
 
         model_version = client.create_model_version(
-            name=model_name, source=model_uri, run_id=run_id
+            name=model_name,
+            source=model_uri,
+            run_id=run_id,
+            model_id=logged_model.model_id,
         )
         deployment_alias = model_stage.strip().lower()
         try:
