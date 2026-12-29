@@ -12,11 +12,10 @@ Date: 2025-11-28
 import argparse
 import logging
 import sys
-from datetime import datetime
 from pathlib import Path
 
 import matplotlib.pyplot as plt
-import wandb
+import mlflow
 from config import settings
 from preprocessor import DataPreprocessor
 from pydantic import ValidationError
@@ -64,7 +63,6 @@ def main(args: argparse.Namespace) -> int:
             artifact_type=args.artifact_type,
             artifact_description=args.artifact_description,
             bucket_name=args.bucket_name,
-            wandb_project=args.wandb_project,
             imputation_strategy=args.imputation_strategy,
             create_features=args.create_features,
         )
@@ -72,7 +70,6 @@ def main(args: argparse.Namespace) -> int:
         logger.info("Configuration validated:")
         logger.info(f"  Input: gs://{config.bucket_name}/{config.gcs_input_path}")
         logger.info(f"  Output: gs://{config.bucket_name}/{config.gcs_output_path}")
-        logger.info(f"  W&B Project: {config.wandb_project}")
         logger.info(f"  Imputation Strategy: {config.imputation_strategy}")
         logger.info(f"  Create Features: {config.create_features}")
 
@@ -85,84 +82,44 @@ def main(args: argparse.Namespace) -> int:
     # 2. Initialize preprocessor
     preprocessor = DataPreprocessor(config)
 
-    # 3. Initialize W&B
-    logger.info("\nInitializing Weights & Biases...")
-
     try:
-        with wandb.init(
-            project=config.wandb_project,
-            job_type="preprocessing",
-            name=f"preprocess_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
-            tags=["preprocessing", "imputation", "feature-engineering", "pipeline-step-2"],
-            config=config.model_dump(mode="json"),
-        ) as run:
-            # 4. Execute preprocessing
+        # Under `mlflow run` this resumes the run created by the orchestrator.
+        with mlflow.start_run(run_name="02_preprocessing_and_imputation"):
+            # 3. Execute preprocessing
             result = preprocessor.run()
 
             if not result.success:
-                logger.error(f"Preprocessing failed: {result.error_message}")
-                return 1
+                raise RuntimeError(f"Preprocessing failed: {result.error_message}")
 
-            # 4.5. Log visualizations to W&B (if auto imputation was used)
+            # 4. Keep the comparison that justifies the chosen imputer
             if config.imputation_strategy == "auto" and preprocessor.imputation_analyzer:
-                logger.info("\nLogging visualizations to W&B...")
-                plots = preprocessor.get_imputation_plots()
-
-                for plot_name, fig in plots.items():
-                    logger.info(f"  - Uploading {plot_name}...")
-                    wandb.log({plot_name: wandb.Image(fig)})
+                for plot_name, fig in preprocessor.get_imputation_plots().items():
+                    mlflow.log_figure(fig, f"{plot_name}.png")
                     plt.close(fig)  # Close to free memory
 
-                logger.info(" Visualizations uploaded successfully")
-
-            # 5. Create metadata for W&B
-            metadata = preprocessor.create_wandb_metadata(result)
-
-            # 6. Create artifact in W&B
-            logger.info("\nCreating artifact in W&B...")
-            artifact = wandb.Artifact(
-                name=config.artifact_name,
-                type=config.artifact_type,
-                description=config.artifact_description or "Preprocessed dataset",
-                metadata=metadata.to_dict(),
+            # 5. Record inputs, outputs and shape changes
+            metadata = preprocessor.create_dataset_metadata(result)
+            mlflow.log_dict(metadata.to_dict(), "dataset/processed_metadata.json")
+            mlflow.set_tags(
+                {"dataset_name": config.artifact_name, "gcs_uri": result.gcs_output_uri}
             )
-
-            # Add reference to GCS
-            artifact.add_reference(result.gcs_output_uri, name="gcs_location", checksum=False)
-
-            # 7. Log artifact
-            logger.info("Logging artifact to W&B...")
-            run.log_artifact(artifact)
-            artifact.wait()
-
-            # 8. Log metrics
-            run.summary.update(
+            mlflow.log_metrics(
                 {
                     "input_rows": result.stats.input_rows,
                     "output_rows": result.stats.output_rows,
                     "rows_dropped": result.stats.rows_dropped,
                     "input_columns": result.stats.input_columns,
                     "output_columns": result.stats.output_columns,
-                    "columns_added": result.stats.columns_added,
-                    "new_features_count": len(result.stats.new_features),
-                    "input_size_mb": result.stats.input_size_mb,
-                    "output_size_mb": result.stats.output_size_mb,
-                    "imputation_strategy": config.imputation_strategy,
-                    "gcs_output_uri": result.gcs_output_uri,
                 }
             )
 
-            # Log new features as list
-            if result.stats.new_features:
-                run.summary["new_features"] = result.stats.new_features
-
-            # 9. Final report
+            # 6. Final report
             logger.info("\n" + "=" * 70)
             logger.info("PREPROCESSING COMPLETED SUCCESSFULLY")
             logger.info("=" * 70)
             logger.info(f"  - Input GCS URI: {result.gcs_input_uri}")
             logger.info(f"  - Output GCS URI: {result.gcs_output_uri}")
-            logger.info(f"  - W&B Artifact: {config.artifact_name}")
+            logger.info(f"  - Dataset: {config.artifact_name}")
             logger.info(
                 f"  - Input: {result.stats.input_rows:,} rows, {result.stats.input_columns} cols"
             )
@@ -201,7 +158,7 @@ This component:
   2. Handles missing values (imputation)
   3. Creates engineered features
   4. Uploads processed data back to GCS
-  5. Logs artifact to W&B
+  5. Logs plots and metadata to MLflow
         """,
     )
 
@@ -209,7 +166,7 @@ This component:
         "--input_artifact_name",
         type=str,
         required=True,
-        help="Name of the input artifact from W&B (step 1)",
+        help="Name of the input artifact (step 1)",
     )
 
     parser.add_argument(
@@ -230,7 +187,7 @@ This component:
         "--artifact_name",
         type=str,
         default="housing_data_processed",
-        help="Name of the output artifact in W&B",
+        help="Name of the output artifact",
     )
 
     parser.add_argument(
@@ -249,10 +206,6 @@ This component:
         type=str,
         default=settings.GCS_BUCKET_NAME,
         help="GCS bucket name (without gs://)",
-    )
-
-    parser.add_argument(
-        "--wandb_project", type=str, default=settings.WANDB_PROJECT, help="Project name in W&B"
     )
 
     parser.add_argument(

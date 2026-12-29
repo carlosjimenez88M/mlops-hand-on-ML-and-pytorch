@@ -14,9 +14,9 @@ from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import matplotlib.pyplot as plt
+import mlflow
 import numpy as np
 import pandas as pd
-import wandb
 from google.cloud import storage
 from sklearn.cluster import KMeans
 from sklearn.compose import ColumnTransformer
@@ -477,47 +477,43 @@ class FeatureEngineer:
 
         return figures
 
-    def log_optimization_to_wandb(
+    def log_optimization_to_mlflow(
         self, cluster_metrics: Dict, gamma_metrics: Dict, figures: Dict[str, plt.Figure]
     ) -> None:
-        """Log optimization results and plots to W&B."""
-        logger.info("Logging optimization results to W&B...")
-
-        # Log metrics
-        wandb.log(
+        """Log optimization results and plots to the active MLflow run."""
+        mlflow.log_metrics(
             {
-                "optimization/optimal_n_clusters": cluster_metrics["optimal_n_clusters"],
-                "optimization/best_cluster_quality_score": cluster_metrics["best_calinski"],
-                "optimization/optimal_gamma": gamma_metrics["optimal_gamma"],
-                "optimization/best_variance": gamma_metrics["best_variance"],
+                "optimal_n_clusters": cluster_metrics["optimal_n_clusters"],
+                "best_cluster_quality_score": cluster_metrics["best_calinski"],
+                "optimal_gamma": gamma_metrics["optimal_gamma"],
+                "best_variance": gamma_metrics["best_variance"],
             }
         )
 
-        # Log detailed metrics table
-        cluster_table = wandb.Table(
-            columns=["n_clusters", "inertia", "calinski_harabasz_score"],
-            data=list(
-                zip(
-                    cluster_metrics["cluster_range"],
-                    cluster_metrics["inertias"],
-                    cluster_metrics["calinski_scores"],
-                )
-            ),
+        # Every candidate K, not only the winner
+        mlflow.log_table(
+            {
+                "n_clusters": list(cluster_metrics["cluster_range"]),
+                "inertia": [float(value) for value in cluster_metrics["inertias"]],
+                "calinski_harabasz_score": [
+                    float(value) for value in cluster_metrics["calinski_scores"]
+                ],
+            },
+            "optimization/cluster_metrics.json",
         )
-        wandb.log({"optimization/cluster_metrics": cluster_table})
-
-        gamma_table = wandb.Table(
-            columns=["gamma", "variance"],
-            data=list(zip(gamma_metrics["gamma_range"], gamma_metrics["variances"])),
+        mlflow.log_table(
+            {
+                "gamma": [float(value) for value in gamma_metrics["gamma_range"]],
+                "variance": [float(value) for value in gamma_metrics["variances"]],
+            },
+            "optimization/gamma_metrics.json",
         )
-        wandb.log({"optimization/gamma_metrics": gamma_table})
 
-        # Log plots
         for plot_name, fig in figures.items():
-            wandb.log({f"optimization/{plot_name}": wandb.Image(fig)})
+            mlflow.log_figure(fig, f"optimization/{plot_name}.png")
             plt.close(fig)
 
-        logger.info("Optimization results logged to W&B successfully")
+        logger.info("Optimization results logged to MLflow")
 
     def calculate_cluster_quality_score(self, df: pd.DataFrame) -> float:
         """
@@ -590,8 +586,10 @@ class FeatureEngineer:
                     cluster_metrics, gamma_metrics
                 )
 
-                # Log to W&B
-                self.log_optimization_to_wandb(cluster_metrics, gamma_metrics, optimization_figures)
+                # Log to MLflow
+                self.log_optimization_to_mlflow(
+                    cluster_metrics, gamma_metrics, optimization_figures
+                )
             else:
                 # For sweep: calculate cluster quality score for current params
                 logger.info("\nCalculating cluster quality score for current configuration...")

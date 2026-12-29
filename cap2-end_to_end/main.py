@@ -36,14 +36,12 @@ def validate_environment_variables() -> None:
     required_vars = {
         "GCP_PROJECT_ID": "Google Cloud Project ID",
         "GCS_BUCKET_NAME": "Google Cloud Storage Bucket Name",
-        "WANDB_API_KEY": "Weights & Biases API Key",
-        "WANDB_PROJECT": "Weights & Biases Project Name",
     }
 
     missing_vars = []
     for var, description in required_vars.items():
         value = os.getenv(var)
-        if not value or value == "your-wandb-api-key-here" or value == "":
+        if not value:
             missing_vars.append(f"  - {var}: {description}")
 
     if missing_vars:
@@ -57,10 +55,7 @@ def validate_environment_variables() -> None:
         print("-" * 70)
         print("GCP_PROJECT_ID=your-project-id")
         print("GCS_BUCKET_NAME=your-bucket-name")
-        print("WANDB_API_KEY=your-actual-wandb-key")
-        print("WANDB_PROJECT=your-project-name")
         print("-" * 70)
-        print("\nNote: You can find your W&B API key at https://wandb.ai/settings")
         print("=" * 70 + "\n")
         sys.exit(1)
 
@@ -78,10 +73,6 @@ def setup_environment(config: DictConfig) -> None:
     Args:
         config: Hydra configuration
     """
-    # Set W&B environment variables
-    os.environ["WANDB_PROJECT"] = config["main"]["project_name"]
-    os.environ["WANDB_RUN_GROUP"] = config["main"]["experiment_name"]
-
     # Configure MLflow tracking backend.
     # Use SQLite by default to avoid deprecated filesystem backend warnings.
     tracking_uri = os.getenv("MLFLOW_TRACKING_URI")
@@ -94,12 +85,9 @@ def setup_environment(config: DictConfig) -> None:
     import mlflow
 
     mlflow.set_tracking_uri(tracking_uri)
-
-    # Lazy import to reduce CLI startup latency (`python main.py --help`).
-    import wandb
-
-    # Initialize wandb config
-    wandb.config = OmegaConf.to_container(config, resolve=True, throw_on_missing=True)
+    # `mlflow run .` already created a run; keep its experiment instead of switching.
+    if not os.getenv("MLFLOW_RUN_ID"):
+        mlflow.set_experiment(config["main"]["experiment_name"])
 
     print("\n" + "=" * 70)
     print("  MLOPS PIPELINE ORCHESTRATOR")
@@ -151,6 +139,7 @@ def run_download_data(config: DictConfig, root_path: Path) -> None:
     mlflow.run(
         uri=str(step_path),
         entry_point="main",
+        run_name=step_path.name,
         env_manager="local",
         parameters={
             "file_url": config["download_data"]["file_url"],
@@ -159,7 +148,6 @@ def run_download_data(config: DictConfig, root_path: Path) -> None:
             "artifact_description": config["download_data"]["artifact_description"],
             "gcs_output_path": config["download_data"]["gcs_output_path"],
             "bucket_name": config["gcs"]["bucket_name"],
-            "wandb_project": config["main"]["project_name"],
         },
     )
 
@@ -185,6 +173,7 @@ def run_preprocessing_and_imputation(config: DictConfig, root_path: Path) -> Non
     mlflow.run(
         uri=str(step_path),
         entry_point="main",
+        run_name=step_path.name,
         env_manager="local",
         parameters={
             "input_artifact_name": config["preprocessing"]["input_artifact_name"],
@@ -194,7 +183,6 @@ def run_preprocessing_and_imputation(config: DictConfig, root_path: Path) -> Non
             "artifact_type": config["preprocessing"]["artifact_type"],
             "artifact_description": config["preprocessing"]["artifact_description"],
             "bucket_name": config["gcs"]["bucket_name"],
-            "wandb_project": config["main"]["project_name"],
             "imputation_strategy": config["preprocessing"]["imputation_strategy"],
             "create_features": config["preprocessing"]["create_features"],
         },
@@ -222,6 +210,7 @@ def run_feature_engineering(config: DictConfig, root_path: Path) -> None:
     mlflow.run(
         uri=str(step_path),
         entry_point="main",
+        run_name=step_path.name,
         env_manager="local",
         parameters={
             "input_artifact_name": config["feature_engineering"]["input_artifact_name"],
@@ -235,7 +224,6 @@ def run_feature_engineering(config: DictConfig, root_path: Path) -> None:
             "artifact_type": config["feature_engineering"]["artifact_type"],
             "artifact_description": config["feature_engineering"]["artifact_description"],
             "bucket_name": config["gcs"]["bucket_name"],
-            "wandb_project": config["main"]["project_name"],
             "n_clusters": config["feature_engineering"]["n_clusters"],
             "gamma": config["feature_engineering"]["gamma"],
             "random_state": config["feature_engineering"]["random_state"],
@@ -265,6 +253,7 @@ def run_segregation(config: DictConfig, root_path: Path) -> None:
     mlflow.run(
         uri=str(step_path),
         entry_point="main",
+        run_name=step_path.name,
         env_manager="local",
         parameters={
             "input_artifact_name": config["segregation"]["input_artifact_name"],
@@ -275,7 +264,6 @@ def run_segregation(config: DictConfig, root_path: Path) -> None:
             "artifact_type": config["segregation"]["artifact_type"],
             "artifact_description": config["segregation"]["artifact_description"],
             "bucket_name": config["gcs"]["bucket_name"],
-            "wandb_project": config["main"]["project_name"],
             "test_size": config["segregation"]["test_size"],
             "random_state": config["segregation"]["random_state"],
             "target_column": config["segregation"]["target_column"],
@@ -304,6 +292,7 @@ def run_model_selection(config: DictConfig, root_path: Path) -> None:
     mlflow.run(
         uri=str(step_path),
         entry_point="main",
+        run_name=step_path.name,
         env_manager="local",
         parameters={
             "train_artifact_name": config["model_selection"]["train_artifact_name"],
@@ -311,7 +300,6 @@ def run_model_selection(config: DictConfig, root_path: Path) -> None:
             "gcs_train_path": config["model_selection"]["gcs_train_path"],
             "gcs_test_path": config["model_selection"]["gcs_test_path"],
             "bucket_name": config["gcs"]["bucket_name"],
-            "wandb_project": config["main"]["project_name"],
             "target_column": config["model_selection"]["target_column"],
             "random_state": config["model_selection"]["random_state"],
         },
@@ -371,6 +359,7 @@ def run_sweep(config: DictConfig, root_path: Path) -> None:
     mlflow.run(
         uri=str(step_path),
         entry_point="main",
+        run_name=step_path.name,
         env_manager="local",
         parameters={
             "train_artifact_name": config["sweep"]["train_artifact_name"],
@@ -378,7 +367,6 @@ def run_sweep(config: DictConfig, root_path: Path) -> None:
             "gcs_train_path": config["sweep"]["gcs_train_path"],
             "gcs_test_path": config["sweep"]["gcs_test_path"],
             "bucket_name": config["gcs"]["bucket_name"],
-            "wandb_project": config["main"]["project_name"],
             "best_model_type": best_model_type,
             "target_column": config["sweep"]["target_column"],
             "sweep_count": config["sweep"]["sweep_count"],
@@ -413,6 +401,7 @@ def run_registration(config: DictConfig, root_path: Path) -> None:
     mlflow.run(
         uri=str(step_path),
         entry_point="main",
+        run_name=step_path.name,
         env_manager="local",
         parameters={
             "bucket_name": config["gcs"]["bucket_name"],
@@ -426,7 +415,6 @@ def run_registration(config: DictConfig, root_path: Path) -> None:
             "registered_model_name": config["registration"]["registered_model_name"],
             "model_stage": config["registration"]["model_stage"],
             "target_column": config["registration"]["target_column"],
-            "wandb_project": config["main"]["project_name"],
         },
     )
 
@@ -456,7 +444,13 @@ def go(config: DictConfig) -> None:
     # Track start time
     import time
 
+    import mlflow
+
     start_time = time.time()
+
+    # Every step launched below becomes a child of this run.
+    pipeline_run = mlflow.start_run(run_name=config["main"]["experiment_name"])
+    mlflow.log_dict(OmegaConf.to_container(config, resolve=True), "config/pipeline_config.yaml")
 
     try:
         # Execute each step based on configuration
@@ -489,10 +483,13 @@ def go(config: DictConfig) -> None:
         print("  All steps completed successfully!")
         print(f"  Total execution time: {elapsed_time:.2f} seconds")
         print(f"  GCS Bucket: gs://{config['gcs']['bucket_name']}")
-        print(f"  W&B Project: {config['main']['project_name']}")
+        print(f"  MLflow Tracking URI: {os.environ['MLFLOW_TRACKING_URI']}")
+        print(f"  MLflow Run: {pipeline_run.info.run_id}")
         print("=" * 70 + "\n")
+        mlflow.end_run()
 
     except Exception as e:
+        mlflow.end_run(status="FAILED")
         print("\n" + "=" * 70)
         print("  PIPELINE EXECUTION FAILED")
         print("=" * 70)

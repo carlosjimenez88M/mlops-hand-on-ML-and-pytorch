@@ -454,8 +454,8 @@ class TestDataDownloader:
         assert result.stats.file_size_mb == 0.0
         assert result.gcs_uri == f"gs://{config.bucket_name}/{config.gcs_output_path}"
 
-    def test_create_wandb_metadata(self, download_config_dict, mock_gcs_client, monkeypatch):
-        """Test creation of W&B metadata."""
+    def test_create_dataset_metadata(self, download_config_dict, mock_gcs_client, monkeypatch):
+        """Test creation of dataset metadata."""
         monkeypatch.setattr("downloader.storage.Client", lambda: mock_gcs_client["client"])
 
         config = DownloadConfig(**download_config_dict)
@@ -476,7 +476,7 @@ class TestDataDownloader:
             success=True,
         )
 
-        metadata = downloader.create_wandb_metadata(result)
+        metadata = downloader.create_dataset_metadata(result)
 
         assert metadata.original_url == str(config.file_url)
         assert metadata.gcs_uri == result.gcs_uri

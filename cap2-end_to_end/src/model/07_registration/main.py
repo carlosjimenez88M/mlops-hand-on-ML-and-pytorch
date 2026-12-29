@@ -11,7 +11,7 @@ from typing import Any
 
 import mlflow
 import mlflow.sklearn
-import wandb
+import pandas as pd
 import yaml
 from mlflow.tracking import MlflowClient
 
@@ -72,6 +72,18 @@ class RegistrationWorkflow:
 
         payload.setdefault("model_type", SupportedModelType.RANDOM_FOREST.value)
         return SweepBestParamsFile(**payload)
+
+    def _log_split(self, frame: pd.DataFrame, gcs_path: str, context: str) -> None:
+        """Record the digest and address of a split, to match it with step 04's record."""
+        mlflow.log_input(
+            mlflow.data.from_pandas(
+                frame,
+                source=f"gs://{self.config.bucket_name}/{gcs_path}",
+                targets=self.config.target_column,
+                name=f"housing_data_{context}",
+            ),
+            context=context,
+        )
 
     @staticmethod
     def _register_model_to_mlflow(
@@ -201,151 +213,117 @@ class RegistrationWorkflow:
         model_type = best_params_data.model_type
         params = best_params_data.hyperparameters
 
-        wandb_settings = wandb.Settings(console="wrap")
-        wandb_run = wandb.init(
-            project=self.config.wandb_project,
-            name="model_registration",
-            job_type="registration",
-            settings=wandb_settings,
-        )
-
         if mlflow.active_run():
             logger.info("Using existing active MLflow run context")
             run_context = nullcontext()
         else:
             logger.info("No active MLflow run found, creating one")
-            run_context = mlflow.start_run(run_name="model_registration")
+            run_context = mlflow.start_run(run_name="07_registration")
 
-        try:
-            with run_context:
-                train_df = self.repository.download_dataframe(self.config.gcs_train_path)
-                x_train, y_train = prepare_data(train_df, self.config.target_column)
+        with run_context:
+            train_df = self.repository.download_dataframe(self.config.gcs_train_path)
+            self._log_split(train_df, self.config.gcs_train_path, "training")
+            x_train, y_train = prepare_data(train_df, self.config.target_column)
 
-                test_df = self.repository.download_dataframe(self.config.gcs_test_path)
-                x_test, y_test = prepare_data(test_df, self.config.target_column)
+            test_df = self.repository.download_dataframe(self.config.gcs_test_path)
+            self._log_split(test_df, self.config.gcs_test_path, "testing")
+            x_test, y_test = prepare_data(test_df, self.config.target_column)
 
-                feature_columns = x_train.columns.tolist()
+            feature_columns = x_train.columns.tolist()
 
-                model = train_final_model(
-                    x_train=x_train,
-                    y_train=y_train,
-                    params=params,
-                    model_type=model_type,
-                )
-                metrics = evaluate_model(model=model, x_test=x_test, y_test=y_test)
+            model = train_final_model(
+                x_train=x_train,
+                y_train=y_train,
+                params=params,
+                model_type=model_type,
+            )
+            metrics = evaluate_model(model=model, x_test=x_test, y_test=y_test)
 
-                preprocessing_pipeline = self.repository.download_pickle(
-                    self.config.gcs_preprocessing_pipeline_path
-                )
-                serving_pipeline = build_serving_pipeline(
-                    preprocessing=preprocessing_pipeline,
-                    model=model,
-                )
+            preprocessing_pipeline = self.repository.download_pickle(
+                self.config.gcs_preprocessing_pipeline_path
+            )
+            serving_pipeline = build_serving_pipeline(
+                preprocessing=preprocessing_pipeline,
+                model=model,
+            )
 
-                mlflow.log_param("model_type", model_type.value)
-                mlflow.log_params(params)
-                mlflow.log_metrics(metrics)
-                mlflow.log_param("n_features", len(feature_columns))
-                mlflow.log_param("sweep_id", best_params_data.sweep_id)
+            mlflow.log_param("model_type", model_type.value)
+            mlflow.log_params(params)
+            mlflow.log_metrics(metrics)
+            mlflow.log_param("n_features", len(feature_columns))
+            mlflow.log_param("sweep_id", best_params_data.sweep_id)
 
-                wandb.log(
-                    {
-                        "model_type": model_type.value,
-                        **params,
-                        **metrics,
-                        "n_features": len(feature_columns),
-                        "sweep_id": best_params_data.sweep_id,
-                    }
-                )
+            plot_path = create_feature_importance_plot(model=model, feature_names=feature_columns)
+            if plot_path and plot_path.exists():
+                mlflow.log_artifact(str(plot_path), artifact_path="plots")
 
-                plot_path = create_feature_importance_plot(
-                    model=model, feature_names=feature_columns
-                )
-                if plot_path and plot_path.exists():
-                    wandb.log({"feature_importance": wandb.Image(str(plot_path))})
-                    mlflow.log_artifact(str(plot_path), artifact_path="plots")
+            model_uri, model_version, run_id = self._register_model_to_mlflow(
+                model=serving_pipeline,
+                model_name=self.config.registered_model_name,
+                model_stage=self.config.model_stage,
+                model_type=model_type,
+                params=params,
+                metrics=metrics,
+                feature_columns=feature_columns,
+                target_column=self.config.target_column,
+                gcs_train_path=self.config.gcs_train_path,
+                gcs_test_path=self.config.gcs_test_path,
+            )
 
-                model_uri, model_version, run_id = self._register_model_to_mlflow(
-                    model=serving_pipeline,
-                    model_name=self.config.registered_model_name,
-                    model_stage=self.config.model_stage,
-                    model_type=model_type,
-                    params=params,
-                    metrics=metrics,
-                    feature_columns=feature_columns,
-                    target_column=self.config.target_column,
-                    gcs_train_path=self.config.gcs_train_path,
-                    gcs_test_path=self.config.gcs_test_path,
-                )
+            model_path = Path("models/trained") / f"{self.config.registered_model_name}.pkl"
+            save_model_locally(model=serving_pipeline, output_path=model_path)
+            gcs_model_uri = self.repository.upload_pickle(
+                obj=serving_pipeline,
+                gcs_path=f"models/07-registration/{self.config.registered_model_name}.pkl",
+            )
 
-                model_path = Path("models/trained") / f"{self.config.registered_model_name}.pkl"
-                save_model_locally(model=serving_pipeline, output_path=model_path)
-                gcs_model_uri = self.repository.upload_pickle(
-                    obj=serving_pipeline,
-                    gcs_path=f"models/07-registration/{self.config.registered_model_name}.pkl",
-                )
+            project_root = Path(__file__).resolve().parent.parent.parent.parent
+            config_dir = project_root / "configs"
+            config_dir.mkdir(parents=True, exist_ok=True)
 
-                project_root = Path(__file__).resolve().parent.parent.parent.parent
-                config_dir = project_root / "configs"
-                config_dir.mkdir(parents=True, exist_ok=True)
-
-                model_config = {
-                    "model": {
-                        "name": self.config.registered_model_name,
-                        "version": model_version,
-                        "stage": self.config.model_stage,
-                        "best_model": model_type.value,
-                        "parameters": params,
-                        "r2_score": float(metrics["r2"]),
-                        "mae": float(metrics["mae"]),
-                        "rmse": float(metrics["rmse"]),
-                        "mape": float(metrics["mape"]),
-                        "target_variable": self.config.target_column,
-                        "num_features": len(feature_columns),
-                        "feature_columns": feature_columns,
-                        "mlflow_run_id": run_id,
-                        "mlflow_model_uri": model_uri,
-                        "gcs_model_uri": gcs_model_uri,
-                        "local_path": str(model_path),
-                        "sweep_id": best_params_data.sweep_id,
-                    }
+            model_config = {
+                "model": {
+                    "name": self.config.registered_model_name,
+                    "version": model_version,
+                    "stage": self.config.model_stage,
+                    "best_model": model_type.value,
+                    "parameters": params,
+                    "r2_score": float(metrics["r2"]),
+                    "mae": float(metrics["mae"]),
+                    "rmse": float(metrics["rmse"]),
+                    "mape": float(metrics["mape"]),
+                    "target_variable": self.config.target_column,
+                    "num_features": len(feature_columns),
+                    "feature_columns": feature_columns,
+                    "mlflow_run_id": run_id,
+                    "mlflow_model_uri": model_uri,
+                    "gcs_model_uri": gcs_model_uri,
+                    "local_path": str(model_path),
+                    "sweep_id": best_params_data.sweep_id,
                 }
+            }
 
-                config_path = config_dir / "model_config.yaml"
-                with config_path.open("w", encoding="utf-8") as file:
-                    yaml.safe_dump(model_config, file, sort_keys=False)
+            config_path = config_dir / "model_config.yaml"
+            with config_path.open("w", encoding="utf-8") as file:
+                yaml.safe_dump(model_config, file, sort_keys=False)
 
-                mlflow.log_artifact(str(config_path), artifact_path="config")
+            mlflow.log_artifact(str(config_path), artifact_path="config")
 
-                result = RegistrationResult(
-                    model_name=self.config.registered_model_name,
-                    model_version=str(model_version),
-                    model_stage=self.config.model_stage,
-                    model_uri=model_uri,
-                    gcs_model_uri=gcs_model_uri,
-                    run_id=run_id,
-                    model_type=model_type,
-                    hyperparameters=params,
-                    metrics=metrics,
-                    feature_columns=feature_columns,
-                )
+            result = RegistrationResult(
+                model_name=self.config.registered_model_name,
+                model_version=str(model_version),
+                model_stage=self.config.model_stage,
+                model_uri=model_uri,
+                gcs_model_uri=gcs_model_uri,
+                run_id=run_id,
+                model_type=model_type,
+                hyperparameters=params,
+                metrics=metrics,
+                feature_columns=feature_columns,
+            )
 
-                wandb.log(
-                    {
-                        "model_name": result.model_name,
-                        "model_version": result.model_version,
-                        "model_stage": result.model_stage,
-                        "mlflow_run_id": result.run_id,
-                        "gcs_model_uri": result.gcs_model_uri,
-                    }
-                )
-
-                logger.info("Model registration completed successfully")
-                return result
-
-        finally:
-            if wandb_run is not None:
-                wandb_run.finish()
+            logger.info("Model registration completed successfully")
+            return result
 
 
 def parse_args() -> RegistrationRuntimeConfig:
@@ -363,7 +341,6 @@ def parse_args() -> RegistrationRuntimeConfig:
     parser.add_argument("--registered_model_name", type=str, default="housing_price_model")
     parser.add_argument("--model_stage", type=str, default="Staging")
     parser.add_argument("--target_column", type=str, default="median_house_value")
-    parser.add_argument("--wandb_project", type=str, required=True)
 
     args = parser.parse_args()
     return RegistrationRuntimeConfig(**vars(args))

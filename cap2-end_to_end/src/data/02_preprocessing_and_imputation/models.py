@@ -16,9 +16,7 @@ class PreprocessingConfig(BaseModel):
     model_config = ConfigDict(validate_assignment=True)
 
     # Input data
-    input_artifact_name: str = Field(
-        ..., min_length=1, description="Name of the input artifact from W&B"
-    )
+    input_artifact_name: str = Field(..., min_length=1, description="Name of the input artifact")
 
     gcs_input_path: str = Field(
         ..., min_length=1, description="GCS path to input data (without gs://bucket/)"
@@ -31,7 +29,7 @@ class PreprocessingConfig(BaseModel):
     )
 
     artifact_name: str = Field(
-        default="housing_data_processed", description="Name of the output artifact in W&B"
+        default="housing_data_processed", description="Name of the output artifact"
     )
 
     artifact_type: str = Field(default="processed_data", description="Type of artifact")
@@ -40,11 +38,6 @@ class PreprocessingConfig(BaseModel):
 
     # Bucket info
     bucket_name: str = Field(..., min_length=3, max_length=63, description="Name of the GCS bucket")
-
-    # W&B config
-    wandb_project: str = Field(
-        default="housing-mlops-gcp", description="Name of the project in W&B"
-    )
 
     # Preprocessing options
     imputation_strategy: Literal["mean", "median", "mode", "drop", "auto"] = Field(
@@ -110,13 +103,13 @@ class PreprocessingResult(BaseModel):
     gcs_input_uri: str = Field(..., description="Input GCS URI")
     gcs_output_uri: str = Field(..., description="Output GCS URI")
     stats: PreprocessingStats = Field(..., description="Preprocessing statistics")
-    artifact_name: str = Field(..., description="W&B artifact name")
+    artifact_name: str = Field(..., description="Logical dataset name")
     success: bool = Field(default=True, description="Whether the operation was successful")
     error_message: Optional[str] = Field(None, description="Error message if applicable")
 
 
-class WandBArtifactMetadata(BaseModel):
-    """Metadata for W&B artifact."""
+class DatasetMetadata(BaseModel):
+    """Metadata logged with the dataset."""
 
     input_artifact: str
     input_gcs_uri: str

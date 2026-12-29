@@ -8,7 +8,7 @@ import argparse
 import logging
 import sys
 
-import wandb
+import mlflow
 from segregator import DataSegregator
 
 from models import SegregationConfig
@@ -28,7 +28,7 @@ def main():
     parser = argparse.ArgumentParser(description="Data Segregation for Housing Data")
 
     parser.add_argument(
-        "--input_artifact_name", type=str, required=True, help="Name of the input artifact from W&B"
+        "--input_artifact_name", type=str, required=True, help="Name of the input artifact"
     )
 
     parser.add_argument(
@@ -65,10 +65,6 @@ def main():
     parser.add_argument("--bucket_name", type=str, required=True, help="GCS bucket name")
 
     parser.add_argument(
-        "--wandb_project", type=str, default="housing-mlops-gcp", help="W&B Project"
-    )
-
-    parser.add_argument(
         "--test_size", type=float, default=0.2, help="Fraction of data for test set"
     )
 
@@ -89,114 +85,58 @@ def main():
     logger.info(f"  Input: gs://{args.bucket_name}/{args.gcs_input_path}")
     logger.info(f"  Train Output: gs://{args.bucket_name}/{args.gcs_train_output_path}")
     logger.info(f"  Test Output: gs://{args.bucket_name}/{args.gcs_test_output_path}")
-    logger.info(f"  W&B Project: {args.wandb_project}")
     logger.info(f"  Test Size: {args.test_size}")
     logger.info(f"  Target Column: {args.target_column}")
 
-    # Configure W&B with explicit settings for CI/CD
-    wandb_settings = wandb.Settings(console="wrap")
-
-    run = wandb.init(
-        project=args.wandb_project,
-        job_type="data_segregation",
-        name=f"segregation_{wandb.util.generate_id()}",
-        settings=wandb_settings,
+    config = SegregationConfig(
+        input_artifact_name=args.input_artifact_name,
+        gcs_input_path=args.gcs_input_path,
+        gcs_train_output_path=args.gcs_train_output_path,
+        gcs_test_output_path=args.gcs_test_output_path,
+        artifact_root=args.artifact_root,
+        artifact_type=args.artifact_type,
+        artifact_description=args.artifact_description,
+        bucket_name=args.bucket_name,
+        test_size=args.test_size,
+        random_state=args.random_state,
+        target_column=args.target_column,
     )
 
-    try:
-        config = SegregationConfig(
-            input_artifact_name=args.input_artifact_name,
-            gcs_input_path=args.gcs_input_path,
-            gcs_train_output_path=args.gcs_train_output_path,
-            gcs_test_output_path=args.gcs_test_output_path,
-            artifact_root=args.artifact_root,
-            artifact_type=args.artifact_type,
-            artifact_description=args.artifact_description,
-            bucket_name=args.bucket_name,
-            wandb_project=args.wandb_project,
-            test_size=args.test_size,
-            random_state=args.random_state,
-            target_column=args.target_column,
-        )
-
+    # Under `mlflow run` this resumes the run created by the orchestrator.
+    with mlflow.start_run(run_name="04_segregation"):
         segregator = DataSegregator(config)
-
         result_data = segregator.run()
+        train_data, test_data = result_data["train_data"], result_data["test_data"]
+        result = result_data["result"]
 
-        logger.info("Logging to W&B...")
-        wandb.log(
-            {
-                "train_samples": result_data["result"].train_samples,
-                "test_samples": result_data["result"].test_samples,
-                "test_size": args.test_size,
-                "train_gcs_uri": result_data["result"].train_gcs_uri,
-                "test_gcs_uri": result_data["result"].test_gcs_uri,
-            }
+        mlflow.log_metrics(
+            {"train_samples": result.train_samples, "test_samples": result.test_samples}
         )
 
-        # Create and log distribution plots
-        from pathlib import Path
+        # MLflow stores a digest and the address of each split; the data stays in GCS.
+        for context, frame, uri in (
+            ("training", train_data, result.train_gcs_uri),
+            ("testing", test_data, result.test_gcs_uri),
+        ):
+            mlflow.log_input(
+                mlflow.data.from_pandas(
+                    frame,
+                    source=uri,
+                    targets=args.target_column,
+                    name=f"{args.artifact_root}_{context}",
+                ),
+                context=context,
+            )
 
-        plot_path = segregator.create_distribution_plots(
-            result_data["train_data"], result_data["test_data"]
-        )
+        plot_path = segregator.create_distribution_plots(train_data, test_data)
         if plot_path and plot_path.exists():
-            wandb.log({"train_test_distributions": wandb.Image(str(plot_path))})
-            logger.info("Distribution plots logged to W&B")
+            mlflow.log_artifact(str(plot_path), artifact_path="plots")
 
-        # Create and log statistics table
-        stats_table = segregator.create_statistics_table(
-            result_data["train_data"], result_data["test_data"]
-        )
-        if stats_table:
-            wandb.log({"train_test_statistics": stats_table})
-            logger.info("Statistics table logged to W&B")
-
-        # Save local CSV files and log as artifacts
-        artifacts_dir = Path("artifacts/segregation")
-        artifacts_dir.mkdir(parents=True, exist_ok=True)
-
-        train_csv_path = artifacts_dir / "train_data.csv"
-        test_csv_path = artifacts_dir / "test_data.csv"
-
-        result_data["train_data"].to_csv(train_csv_path, index=False)
-        result_data["test_data"].to_csv(test_csv_path, index=False)
-        logger.info(f"Local CSV files saved to: {artifacts_dir}")
-
-        # Log train artifact (with actual CSV file)
-        train_artifact = wandb.Artifact(
-            name=f"{args.artifact_root}_train",
-            type=args.artifact_type,
-            description=args.artifact_description or "Train split of housing data",
-        )
-        train_artifact.add_file(str(train_csv_path), name="train_data.csv")
-        train_artifact.add_reference(
-            result_data["result"].train_gcs_uri, name="train_data_gcs_reference"
-        )
-        run.log_artifact(train_artifact)
-        logger.info("Train artifact logged to W&B")
-
-        # Log test artifact (with actual CSV file)
-        test_artifact = wandb.Artifact(
-            name=f"{args.artifact_root}_test",
-            type=args.artifact_type,
-            description=args.artifact_description or "Test split of housing data",
-        )
-        test_artifact.add_file(str(test_csv_path), name="test_data.csv")
-        test_artifact.add_reference(
-            result_data["result"].test_gcs_uri, name="test_data_gcs_reference"
-        )
-        run.log_artifact(test_artifact)
-        logger.info("Test artifact logged to W&B")
+        stats_table = segregator.create_statistics_table(train_data, test_data)
+        if stats_table is not None:
+            mlflow.log_table(stats_table, "train_test_statistics.json")
 
         logger.info("Data segregation completed successfully!")
-
-    except Exception as e:
-        logger.error(f"Data segregation failed: {e}")
-        run.finish(exit_code=1)
-        raise
-
-    run.finish()
 
 
 if __name__ == "__main__":

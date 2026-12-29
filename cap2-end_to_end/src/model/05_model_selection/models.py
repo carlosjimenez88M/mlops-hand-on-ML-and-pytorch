@@ -15,7 +15,6 @@ class ModelSelectionConfig(BaseModel):
     gcs_train_path: str
     gcs_test_path: str
     bucket_name: str
-    wandb_project: str
     target_column: str = "median_house_value"
     random_state: int = 42
     artifact_name: str = "model_selection_results"

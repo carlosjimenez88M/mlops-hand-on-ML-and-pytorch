@@ -32,13 +32,6 @@ class ComponentSettings(BaseSettings):
     GOOGLE_APPLICATION_CREDENTIALS: Optional[str] = None
 
     ###############################
-    # Weights & Biases
-    ###############################
-    WANDB_PROJECT: str = "housing-mlops-gcp"
-    WANDB_ENTITY: Optional[str] = None
-    WANDB_API_KEY: Optional[str] = None
-
-    ###############################
     # Download settings
     ###############################
     CHUNK_SIZE: int = 8192

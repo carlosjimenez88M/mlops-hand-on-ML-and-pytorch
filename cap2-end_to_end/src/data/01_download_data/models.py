@@ -27,7 +27,7 @@ class DownloadConfig(BaseModel):
     file_url: HttpUrl = Field(..., description="URL to download the data from")
 
     artifact_name: str = Field(
-        ..., min_length=1, max_length=100, description="Name of the artifact in W&B"
+        ..., min_length=1, max_length=100, description="Name of the artifact"
     )
 
     artifact_type: str = Field(
@@ -42,10 +42,6 @@ class DownloadConfig(BaseModel):
 
     bucket_name: str = Field(
         ..., min_length=3, max_length=63, description="Name of the GCS bucket (without gs://)"
-    )
-
-    wandb_project: str = Field(
-        default="housing-mlops-gcp", description="Name of the project in W&B"
     )
 
     @field_validator("bucket_name")
@@ -105,7 +101,7 @@ class DownloadResult(BaseModel):
 
     gcs_uri: str = Field(..., description="Full GCS URI")
     stats: FileStats = Field(..., description="File statistics")
-    artifact_name: str = Field(..., description="W&B artifact name")
+    artifact_name: str = Field(..., description="Logical dataset name")
     success: bool = Field(default=True, description="Whether the operation was successful")
     error_message: Optional[str] = Field(None, description="Error message if applicable")
 
@@ -120,8 +116,8 @@ class DownloadResult(BaseModel):
         return self.gcs_uri.replace("gs://", "").split("/")[0]
 
 
-class WandBArtifactMetadata(BaseModel):
-    """Metadata for W&B artifact."""
+class DatasetMetadata(BaseModel):
+    """Metadata logged with the dataset."""
 
     original_url: str
     gcs_uri: str

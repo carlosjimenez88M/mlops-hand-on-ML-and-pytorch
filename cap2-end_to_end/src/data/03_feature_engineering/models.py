@@ -13,18 +13,17 @@ from pydantic import BaseModel, Field, field_validator
 class FeatureEngineeringConfig(BaseModel):
     """Configuration for feature engineering component."""
 
-    input_artifact_name: str = Field(..., description="Name of the input artifact from W&B")
+    input_artifact_name: str = Field(..., description="Name of the input artifact")
     gcs_input_path: str = Field(..., description="GCS path to input data")
     gcs_output_path: str = Field(..., description="GCS path for processed data")
     gcs_pipeline_output_path: Optional[str] = Field(
         default=None,
         description="GCS path for serialized fitted preprocessing pipeline",
     )
-    artifact_name: str = Field(..., description="Name of the output artifact in W&B")
+    artifact_name: str = Field(..., description="Name of the output artifact")
     artifact_type: str = Field(default="engineered_features", description="Type of artifact")
     artifact_description: str = Field(default="", description="Artifact description")
     bucket_name: str = Field(..., description="GCS bucket name")
-    wandb_project: str = Field(..., description="W&B Project")
     n_clusters: int = Field(default=10, description="Number of clusters for geo features")
     gamma: float = Field(default=0.1, description="Gamma parameter for clustering")
     random_state: int = Field(default=42, description="Random state for reproducibility")

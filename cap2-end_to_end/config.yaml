@@ -56,13 +56,6 @@ gcs:
   region: ${oc.env:GCP_REGION,us-central1}
 
 # =================================================================
-# Weights & Biases Configuration (loaded from environment variables)
-# =================================================================
-wandb:
-  project: ${oc.env:WANDB_PROJECT,housing-mlops-gcp}
-  entity: ${oc.env:WANDB_ENTITY,null}
-
-# =================================================================
 # Future Steps Configuration (placeholder)
 # =================================================================
 
@@ -113,7 +106,7 @@ sweep:
   gcs_test_path: "data/04-split/test/test.parquet"
   best_model_type: "RandomForest"
   sweep_count: 60
-  metric_name: "mape"
+  metric_name: "wmape"
   metric_goal: "minimize"
   target_column: "median_house_value"
   random_state: 42

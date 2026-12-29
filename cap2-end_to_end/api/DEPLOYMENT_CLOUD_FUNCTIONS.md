@@ -89,21 +89,13 @@ def handler(request):
     return asgi_adapter.handle_request(app, request)
 ```
 
-### 2. Update requirements.txt
+### 2. Export requirements.txt
 
-Create `api/requirements.txt`:
-```txt
-fastapi==0.109.0
-uvicorn[standard]==0.27.0
-pydantic==2.5.3
-pydantic-settings==2.1.0
-scikit-learn>=1.0.0
-pandas>=2.0.0
-numpy>=1.20.0
-google-cloud-storage>=2.0.0
-mlflow>=2.0.0
-wandb>=0.15.0
-functions-framework==3.*
+Cloud Functions reads a `requirements.txt`. Generate it from `uv.lock` right before deploying,
+and don't commit it:
+```bash
+uv export --frozen --no-hashes --no-emit-project --only-group serve -o api/requirements.txt
+echo "functions-framework==3.*" >> api/requirements.txt
 ```
 
 ### 3. Create Cloud Function Configuration
@@ -119,7 +111,6 @@ max_instances: 10
 environment_variables:
   MLFLOW_MODEL_NAME: "housing_price_model"
   MLFLOW_MODEL_STAGE: "Production"
-  WANDB_PROJECT: "housing-mlops-api"
   LOCAL_MODEL_PATH: ""
   GCS_BUCKET: ""
   GCS_MODEL_PATH: ""
@@ -147,8 +138,8 @@ gcloud functions deploy housing-price-api \
   --timeout=540s \
   --min-instances=0 \
   --max-instances=10 \
-  --set-env-vars="MLFLOW_MODEL_NAME=housing_price_model,MLFLOW_MODEL_STAGE=Production,WANDB_PROJECT=housing-mlops-api" \
-  --set-secrets="WANDB_API_KEY=WANDB_API_KEY:latest,MLFLOW_TRACKING_URI=MLFLOW_TRACKING_URI:latest"
+  --set-env-vars="MLFLOW_MODEL_NAME=housing_price_model,MLFLOW_MODEL_STAGE=Production" \
+  --set-secrets="MLFLOW_TRACKING_URI=MLFLOW_TRACKING_URI:latest"
 ```
 
 ### Option 2: Deploy from Source Repository
@@ -203,7 +194,7 @@ jobs:
             --memory=2048Mi \
             --timeout=540s \
             --set-env-vars="MLFLOW_MODEL_NAME=housing_price_model,MLFLOW_MODEL_STAGE=Production" \
-            --set-secrets="WANDB_API_KEY=WANDB_API_KEY:latest"
+            --set-secrets="MLFLOW_TRACKING_URI=MLFLOW_TRACKING_URI:latest"
 ```
 
 ---
@@ -221,18 +212,16 @@ Set these as environment variables or secrets:
 - `LOCAL_MODEL_PATH`: Path to local model file (fallback)
 - `GCS_BUCKET`: GCS bucket for model (fallback)
 - `GCS_MODEL_PATH`: Path to model in GCS (fallback)
-- `WANDB_API_KEY`: W&B API key for logging
-- `WANDB_PROJECT`: W&B project name
+- `MLFLOW_PREDICTION_EXPERIMENT`: Experiment for prediction logs (empty disables them)
 
 ### Using Secret Manager
 
 ```bash
 # Create secrets
-echo -n "your-wandb-api-key" | gcloud secrets create WANDB_API_KEY --data-file=-
 echo -n "your-mlflow-uri" | gcloud secrets create MLFLOW_TRACKING_URI --data-file=-
 
 # Grant access to function's service account
-gcloud secrets add-iam-policy-binding WANDB_API_KEY \
+gcloud secrets add-iam-policy-binding MLFLOW_TRACKING_URI \
   --member="serviceAccount:YOUR_PROJECT_ID@appspot.gserviceaccount.com" \
   --role="roles/secretmanager.secretAccessor"
 ```
@@ -379,10 +368,9 @@ gcloud functions logs read housing-price-api --gen2 --limit=50
 gcloud functions logs read housing-price-api --gen2 --follow
 ```
 
-### 3. Weights & Biases
+### 3. MLflow
 
-Monitor predictions in W&B:
-- Go to https://wandb.ai/YOUR_ENTITY/housing-mlops-api
+Monitor predictions in the `housing-api-predictions` experiment:
 - View prediction counts, response times, model versions
 
 ### 4. Set up Alerts
@@ -508,7 +496,9 @@ For production workloads, consider **Cloud Run** instead:
 
 ```bash
 # Build container
-gcloud builds submit --tag gcr.io/YOUR_PROJECT_ID/housing-api:latest ./api
+# From the project root
+gcloud builds submit --config cloudbuild.yaml \
+  --substitutions _DOCKERFILE=api/Dockerfile,_IMAGE=gcr.io/YOUR_PROJECT_ID/housing-api:latest .
 
 # Deploy to Cloud Run
 gcloud run deploy housing-api \

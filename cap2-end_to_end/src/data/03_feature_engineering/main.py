@@ -8,7 +8,7 @@ import argparse
 import logging
 import sys
 
-import wandb
+import mlflow
 from feature_engineer import FeatureEngineer
 
 from models import FeatureEngineeringConfig
@@ -28,7 +28,7 @@ def main():
     parser = argparse.ArgumentParser(description="Feature Engineering for Housing Data")
 
     parser.add_argument(
-        "--input_artifact_name", type=str, required=True, help="Name of the input artifact from W&B"
+        "--input_artifact_name", type=str, required=True, help="Name of the input artifact"
     )
 
     parser.add_argument(
@@ -53,7 +53,7 @@ def main():
     )
 
     parser.add_argument(
-        "--artifact_name", type=str, required=True, help="Name of the output artifact in W&B"
+        "--artifact_name", type=str, required=True, help="Name of the output artifact"
     )
 
     parser.add_argument(
@@ -63,10 +63,6 @@ def main():
     parser.add_argument("--artifact_description", type=str, default="", help="Artifact description")
 
     parser.add_argument("--bucket_name", type=str, required=True, help="GCS bucket name")
-
-    parser.add_argument(
-        "--wandb_project", type=str, default="housing-mlops-gcp", help="W&B Project"
-    )
 
     parser.add_argument(
         "--n_clusters", type=int, default=10, help="Number of clusters for geo features"
@@ -96,93 +92,42 @@ def main():
     logger.info("Configuration validated:")
     logger.info(f"  Input: gs://{args.bucket_name}/{args.gcs_input_path}")
     logger.info(f"  Output: gs://{args.bucket_name}/{args.gcs_output_path}")
-    logger.info(f"  W&B Project: {args.wandb_project}")
     logger.info(f"  N Clusters: {args.n_clusters}")
     logger.info(f"  Gamma: {args.gamma}")
     logger.info(f"  Optimize Hyperparams: {optimize_hyperparams}")
 
-    run = wandb.init(
-        project=args.wandb_project,
-        job_type="feature_engineering",
-        name=f"feature_eng_{wandb.util.generate_id()}",
+    config = FeatureEngineeringConfig(
+        input_artifact_name=args.input_artifact_name,
+        gcs_input_path=args.gcs_input_path,
+        gcs_output_path=args.gcs_output_path,
+        gcs_pipeline_output_path=args.gcs_pipeline_output_path,
+        artifact_name=args.artifact_name,
+        artifact_type=args.artifact_type,
+        artifact_description=args.artifact_description,
+        bucket_name=args.bucket_name,
+        n_clusters=args.n_clusters,
+        gamma=args.gamma,
+        random_state=args.random_state,
     )
 
-    try:
-        config = FeatureEngineeringConfig(
-            input_artifact_name=args.input_artifact_name,
-            gcs_input_path=args.gcs_input_path,
-            gcs_output_path=args.gcs_output_path,
-            gcs_pipeline_output_path=args.gcs_pipeline_output_path,
-            artifact_name=args.artifact_name,
-            artifact_type=args.artifact_type,
-            artifact_description=args.artifact_description,
-            bucket_name=args.bucket_name,
-            wandb_project=args.wandb_project,
-            n_clusters=args.n_clusters,
-            gamma=args.gamma,
-            random_state=args.random_state,
+    # Under `mlflow run` this resumes the run created by the orchestrator.
+    with mlflow.start_run(run_name="03_feature_engineering"):
+        result_data = FeatureEngineer(config).run(optimize_hyperparams=optimize_hyperparams)
+
+        mlflow.set_tags(
+            {
+                "dataset_name": args.artifact_name,
+                "gcs_uri": result_data["gcs_uri"],
+                "preprocessing_pipeline_gcs_uri": result_data["pipeline_gcs_uri"],
+            }
         )
-
-        engineer = FeatureEngineer(config)
-
-        result_data = engineer.run(optimize_hyperparams=optimize_hyperparams)
-
-        logger.info("Logging to W&B...")
-        log_data = {
-            "input_shape": result_data["df_shape"],
-            "features_added": result_data["result"].features_added,
-            "gcs_output_uri": result_data["gcs_uri"],
-            "gcs_pipeline_output_uri": result_data["pipeline_gcs_uri"],
-            "optimization_enabled": result_data["optimization_enabled"],
-        }
-
-        if result_data["optimization_enabled"]:
-            log_data.update(
-                {
-                    "optimized_n_clusters": result_data["cluster_metrics"]["optimal_n_clusters"],
-                    "optimized_gamma": result_data["gamma_metrics"]["optimal_gamma"],
-                    "optimization/cluster_quality_score": result_data["cluster_metrics"][
-                        "best_calinski"
-                    ],
-                }
-            )
-        else:
-            log_data.update(
-                {
-                    "n_clusters": args.n_clusters,
-                    "gamma": args.gamma,
-                }
-            )
-            # Log cluster quality score for sweep evaluation
+        if not result_data["optimization_enabled"]:
             if result_data["cluster_quality_score"] is not None:
-                log_data["optimization/cluster_quality_score"] = result_data[
-                    "cluster_quality_score"
-                ]
-
-        wandb.log(log_data)
-
-        artifact = wandb.Artifact(
-            name=args.artifact_name,
-            type=args.artifact_type,
-            description=args.artifact_description or "Feature engineered housing data",
-        )
-
-        artifact.add_reference(result_data["gcs_uri"], name="engineered_data.csv")
-        artifact.add_reference(
-            result_data["pipeline_gcs_uri"],
-            name="preprocessing_pipeline.pkl",
-        )
-
-        run.log_artifact(artifact)
+                mlflow.log_metric(
+                    "best_cluster_quality_score", result_data["cluster_quality_score"]
+                )
 
         logger.info("Feature engineering completed successfully!")
-
-    except Exception as e:
-        logger.error(f"Feature engineering failed: {e}")
-        run.finish(exit_code=1)
-        raise
-
-    run.finish()
 
 
 if __name__ == "__main__":

@@ -13,7 +13,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import Settings
 from app.core.model_loader import ModelLoader
-from app.core.wandb_logger import WandBLogger
+from app.core.prediction_logger import PredictionLogger
 from app.models.schemas import HealthResponse
 from app.routers import predict
 
@@ -47,19 +47,21 @@ async def lifespan(app: FastAPI):
     """
     logger.info("Starting up API...")
 
-    # Initialize W&B logger
-    wandb_logger = WandBLogger(project=settings.WANDB_PROJECT, enabled=True)
-    predict.set_wandb_logger(wandb_logger)
+    # Initialize prediction logger
+    prediction_logger = PredictionLogger(
+        tracking_uri=settings.MLFLOW_TRACKING_URI,
+        experiment=settings.MLFLOW_PREDICTION_EXPERIMENT,
+    )
+    predict.set_prediction_logger(prediction_logger)
 
     # Respect pre-injected model loader (useful for tests with mocks).
     preloaded_model_loader = getattr(app.state, "model_loader", None)
     if preloaded_model_loader is not None and getattr(preloaded_model_loader, "is_loaded", False):
         logger.info("Using preloaded model loader from app state")
         predict.set_model_loader(preloaded_model_loader)
-        app.state.wandb_logger = wandb_logger
         yield
         logger.info("Shutting down API...")
-        wandb_logger.close()
+        prediction_logger.close()
         return
 
     # Initialize model loader
@@ -77,13 +79,13 @@ async def lifespan(app: FastAPI):
         logger.info("Loading model...")
         model_loader.load_model()
         logger.info(f"Model loaded successfully: {model_loader.model_version}")
+        prediction_logger.set_model_version(model_loader.model_version)
 
         # Set model loader in router
         predict.set_model_loader(model_loader)
 
         # Store in app state
         app.state.model_loader = model_loader
-        app.state.wandb_logger = wandb_logger
 
     except Exception as e:
         logger.error(f"Failed to load model: {str(e)}")
@@ -93,7 +95,7 @@ async def lifespan(app: FastAPI):
 
     # Cleanup on shutdown
     logger.info("Shutting down API...")
-    wandb_logger.close()
+    prediction_logger.close()
 
 
 # Create FastAPI application

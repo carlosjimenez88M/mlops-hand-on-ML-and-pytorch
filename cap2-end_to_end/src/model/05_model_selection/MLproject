@@ -5,11 +5,11 @@ entry_points:
     parameters:
       train_artifact_name:
         type: string
-        description: "Name of the training data artifact from W&B"
+        description: "Name of the training data artifact"
 
       test_artifact_name:
         type: string
-        description: "Name of the test data artifact from W&B"
+        description: "Name of the test data artifact"
 
       gcs_train_path:
         type: string
@@ -23,10 +23,6 @@ entry_points:
         type: string
         description: "GCS bucket name"
 
-      wandb_project:
-        type: string
-        default: "housing-mlops-gcp"
-        description: "W&B Project"
 
       target_column:
         type: string
@@ -45,6 +41,5 @@ entry_points:
         --gcs_train_path {gcs_train_path} \
         --gcs_test_path {gcs_test_path} \
         --bucket_name {bucket_name} \
-        --wandb_project {wandb_project} \
         --target_column {target_column} \
         --random_state {random_state}

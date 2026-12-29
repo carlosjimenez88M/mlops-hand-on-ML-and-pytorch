@@ -372,8 +372,8 @@ class TestDataPreprocessor:
 
         assert plots == {}
 
-    def test_create_wandb_metadata(self, preprocessing_config_dict, mock_gcs_client, monkeypatch):
-        """Test creation of W&B metadata."""
+    def test_create_dataset_metadata(self, preprocessing_config_dict, mock_gcs_client, monkeypatch):
+        """Test creation of dataset metadata."""
         monkeypatch.setattr("preprocessor.storage.Client", lambda: mock_gcs_client["client"])
 
         config = PreprocessingConfig(**preprocessing_config_dict)
@@ -397,7 +397,7 @@ class TestDataPreprocessor:
             success=True,
         )
 
-        metadata = preprocessor.create_wandb_metadata(result)
+        metadata = preprocessor.create_dataset_metadata(result)
 
         assert metadata.input_artifact == config.input_artifact_name
         assert metadata.input_rows == 100

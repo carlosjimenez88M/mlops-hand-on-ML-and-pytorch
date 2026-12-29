@@ -143,7 +143,6 @@ def test_step03_step07_and_api_share_fitted_preprocessing(tmp_path: Path, monkey
             gcs_pipeline_output_path="data/03-features/preprocessing_pipeline.pkl",
             artifact_name="housing_features",
             bucket_name="test-bucket",
-            wandb_project="test-project",
             n_clusters=2,
             gamma=0.1,
             random_state=42,
@@ -172,7 +171,7 @@ def test_step03_step07_and_api_share_fitted_preprocessing(tmp_path: Path, monkey
         frame.to_parquet(buf, index=False)
         fake_bucket.blobs[gcs_path] = buf.getvalue()
 
-    # 3. Run Step 07 (RegistrationWorkflow) with mocked W&B and MLflow.
+    # 3. Run Step 07 (RegistrationWorkflow) with mocked MLflow.
     best_params_path = tmp_path / "best_params.yaml"
     best_params_path.write_text(
         yaml.safe_dump(
@@ -190,7 +189,6 @@ def test_step03_step07_and_api_share_fitted_preprocessing(tmp_path: Path, monkey
                     "random_state": 42,
                 },
                 "metrics": {"mape": 15.0},
-                "sweep_url": "https://example.invalid/sweep",
             }
         ),
         encoding="utf-8",
@@ -206,14 +204,12 @@ def test_step03_step07_and_api_share_fitted_preprocessing(tmp_path: Path, monkey
         step07_main = _load_module("main", step07_dir / "main.py")
 
         monkeypatch.setattr(step07_utils.storage, "Client", lambda: fake_storage_client)
-        monkeypatch.setattr(step07_main.wandb, "init", lambda **kwargs: MagicMock())
-        monkeypatch.setattr(step07_main.wandb, "log", lambda *args, **kwargs: None)
-        monkeypatch.setattr(step07_main.wandb, "Image", lambda *args, **kwargs: None)
         monkeypatch.setattr(
             step07_main.mlflow,
             "active_run",
             lambda: SimpleNamespace(info=SimpleNamespace(run_id="run-123")),
         )
+        monkeypatch.setattr(step07_main.mlflow, "log_input", lambda *args, **kwargs: None)
         monkeypatch.setattr(step07_main.mlflow, "log_param", lambda *args, **kwargs: None)
         monkeypatch.setattr(step07_main.mlflow, "log_params", lambda *args, **kwargs: None)
         monkeypatch.setattr(step07_main.mlflow, "log_metrics", lambda *args, **kwargs: None)
@@ -253,7 +249,6 @@ def test_step03_step07_and_api_share_fitted_preprocessing(tmp_path: Path, monkey
             best_params_path=str(best_params_path),
             registered_model_name="housing_price_model",
             model_stage="Staging",
-            wandb_project="test-project",
         )
         workflow = step07_main.RegistrationWorkflow(config=reg_config)
         workflow.run()

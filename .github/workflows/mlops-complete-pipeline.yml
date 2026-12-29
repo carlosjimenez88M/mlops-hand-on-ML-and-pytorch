@@ -16,12 +16,12 @@ on:
   workflow_dispatch:
     inputs:
       run_training_pipeline:
-        description: "Run full 7-step pipeline in GCP/W&B"
+        description: "Run full 7-step pipeline in GCP"
         required: true
         type: boolean
         default: false
       sweep_count:
-        description: "W&B Bayesian sweep runs (step 06)"
+        description: "Optuna trials (step 06)"
         required: true
         type: string
         default: "20"
@@ -48,7 +48,6 @@ permissions:
 env:
   WORKING_DIR: "cap2-end_to_end"
   PYTHON_VERSION: "3.12"
-  WANDB_PROJECT: "housing-mlops-gcp"
 
 concurrency:
   group: mlops-${{ github.workflow }}-${{ github.ref }}
@@ -63,15 +62,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install dependencies
         working-directory: ${{ env.WORKING_DIR }}
@@ -98,8 +93,6 @@ jobs:
         env:
           GCP_PROJECT_ID: "ci-project"
           GCS_BUCKET_NAME: "ci-bucket"
-          WANDB_API_KEY: "ci-key"
-          WANDB_PROJECT: "ci-project"
         run: |
           uv run mlflow run . --env-manager local -P hydra_overrides="main.execute_steps=[]"
 
@@ -116,15 +109,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install dependencies
         working-directory: ${{ env.WORKING_DIR }}
@@ -139,18 +128,12 @@ jobs:
         run: |
           test -n "${{ secrets.GCP_PROJECT_ID }}" || (echo "Missing secret: GCP_PROJECT_ID" && exit 1)
           test -n "${{ secrets.GCS_BUCKET_NAME }}" || (echo "Missing secret: GCS_BUCKET_NAME" && exit 1)
-          test -n "${{ secrets.WANDB_API_KEY }}" || (echo "Missing secret: WANDB_API_KEY" && exit 1)
 
       - name: Run full pipeline with MLflow
         working-directory: ${{ env.WORKING_DIR }}
         env:
           GCP_PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
           GCS_BUCKET_NAME: ${{ secrets.GCS_BUCKET_NAME }}
-          WANDB_API_KEY: ${{ secrets.WANDB_API_KEY }}
-          WANDB_ENTITY: ${{ secrets.WANDB_ENTITY }}
-          WANDB_PROJECT: ${{ env.WANDB_PROJECT }}
-          WANDB_CONSOLE: wrap
-          WANDB__SERVICE_WAIT: "300"
         run: |
           uv run mlflow run . --env-manager local -P hydra_overrides="sweep.sweep_count=${{ inputs.sweep_count }}"
 
@@ -165,7 +148,7 @@ jobs:
         id: extract-model
         working-directory: ${{ env.WORKING_DIR }}
         run: |
-          uv run python - <<'PY'
+          uv run --no-project python - <<'PY'
           import os
           from pathlib import Path
           import yaml
@@ -211,15 +194,11 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v6
 
-      - name: Set up Python
-        uses: actions/setup-python@v6
-        with:
-          python-version: ${{ env.PYTHON_VERSION }}
-
       - name: Set up uv
         uses: astral-sh/setup-uv@v7
         with:
           enable-cache: true
+          python-version: ${{ env.PYTHON_VERSION }}
 
       - name: Install dependencies
         working-directory: ${{ env.WORKING_DIR }}
@@ -272,13 +251,19 @@ jobs:
           name: training-run-artifacts
           path: .
 
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
 
       - name: Build API image
         uses: docker/build-push-action@v6
         with:
-          context: ./cap2-end_to_end/api
+          context: ./cap2-end_to_end
+          file: ./cap2-end_to_end/api/Dockerfile
           push: false
           load: true
           tags: housing-mlops-api:test
@@ -299,7 +284,7 @@ jobs:
           done
 
           cat /tmp/health.json
-          uv run python - <<'PY'
+          uv run --no-project python - <<'PY'
           import json
           from pathlib import Path
 

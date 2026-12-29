@@ -29,8 +29,6 @@ class ComponentSettings(BaseSettings):
     GCS_BUCKET_NAME: str = ""
     GCP_PROJECT_ID: str = ""
     GCP_REGION: str = "us-central1"
-    WANDB_PROJECT: str = "housing-mlops-gcp"
-    WANDB_ENTITY: str | None = None
 
 
 settings = ComponentSettings()

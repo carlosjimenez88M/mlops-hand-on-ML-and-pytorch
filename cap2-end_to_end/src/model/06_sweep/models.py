@@ -26,7 +26,6 @@ class SweepExecutionConfig(BaseModel):
     gcs_train_path: str = Field(..., description="GCS path to training data")
     gcs_test_path: str = Field(..., description="GCS path to test data")
     bucket_name: str = Field(..., description="GCS bucket name")
-    wandb_project: str = Field(..., description="W&B project name")
     best_model_type: SupportedModelType = Field(
         default=SupportedModelType.RANDOM_FOREST,
         description="Base model selected in step 05",
@@ -36,9 +35,10 @@ class SweepExecutionConfig(BaseModel):
     sweep_config: str = Field(
         default="sweep_config.yaml", description="Optional custom sweep config"
     )
+    cv_folds: int = Field(default=3, ge=2, description="Cross-validation folds per trial")
     random_state: int = Field(default=42, ge=0, description="Random state for reproducibility")
 
-    @field_validator("gcs_train_path", "gcs_test_path", "bucket_name", "wandb_project")
+    @field_validator("gcs_train_path", "gcs_test_path", "bucket_name")
     @classmethod
     def validate_not_empty(cls, value: str) -> str:
         """Ensure required string fields are not empty."""
@@ -48,23 +48,12 @@ class SweepExecutionConfig(BaseModel):
         return stripped
 
 
-class SweepRunSummary(BaseModel):
-    """Single run summary captured during sweep agent execution."""
-
-    run_id: str
-    run_name: str
-    entity: str | None = None
-    hyperparameters: dict[str, Any]
-    metrics: dict[str, float]
-
-
 class SweepBestParams(BaseModel):
     """Persisted output used by registration step."""
 
-    sweep_id: str
-    best_run_id: str
+    sweep_id: str  # MLflow run that groups the trials
+    best_run_id: str  # MLflow run of the winning trial
     best_run_name: str
     model_type: SupportedModelType
     hyperparameters: dict[str, Any]
-    metrics: dict[str, float]
-    sweep_url: str
+    metrics: dict[str, float]  # Test split, measured once with the refitted winner

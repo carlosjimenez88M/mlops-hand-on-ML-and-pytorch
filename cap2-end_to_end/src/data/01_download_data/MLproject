@@ -9,7 +9,7 @@ entry_points:
       
       artifact_name:
         type: string
-        description: "Name of the artifact in W&B"
+        description: "Name of the artifact"
       
       artifact_type:
         type: string
@@ -29,10 +29,6 @@ entry_points:
         type: string
         description: "GCS bucket name"
       
-      wandb_project:
-        type: string
-        default: "housing-mlops-gcp"
-        description: "W&B Project"
     
     command: |
       python main.py \
@@ -42,4 +38,4 @@ entry_points:
         --artifact_description {artifact_description} \
         --gcs_output_path {gcs_output_path} \
         --bucket_name {bucket_name} \
-        --wandb_project {wandb_project}
+       

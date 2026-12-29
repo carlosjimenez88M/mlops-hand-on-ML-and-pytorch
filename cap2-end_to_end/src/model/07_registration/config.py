@@ -18,6 +18,4 @@ class RegistrationConfig(BaseSettings):
     best_params_path: str = Field(..., description="Path to sweep best_params.yaml")
     target_column: str = Field(default="median_house_value", description="Target column name")
 
-    wandb_project: str = Field(..., description="W&B project name")
-
     model_config = SettingsConfigDict(env_file=".env", case_sensitive=True)

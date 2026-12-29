@@ -1,0 +1,7 @@
+# Builds one of the images from the project root, where uv.lock lives:
+#   gcloud builds submit --config cloudbuild.yaml \
+#     --substitutions _DOCKERFILE=api/Dockerfile,_IMAGE=gcr.io/PROJECT_ID/housing-api:latest .
+steps:
+  - name: gcr.io/cloud-builders/docker
+    args: ["build", "-f", "${_DOCKERFILE}", "-t", "${_IMAGE}", "."]
+images: ["${_IMAGE}"]
