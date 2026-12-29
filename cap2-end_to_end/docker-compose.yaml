@@ -27,9 +27,8 @@ services:
       - MLFLOW_MODEL_NAME=${MLFLOW_MODEL_NAME:-}
       - MLFLOW_MODEL_STAGE=${MLFLOW_MODEL_STAGE:-Production}
       - MLFLOW_TRACKING_URI=${MLFLOW_TRACKING_URI:-}
-      # W&B for prediction logging
-      - WANDB_API_KEY=${WANDB_API_KEY}
-      - WANDB_PROJECT=${WANDB_PROJECT:-housing-mlops-api}
+      # Prediction logging goes to the same MLflow server, when there is one
+      - MLFLOW_PREDICTION_EXPERIMENT=${MLFLOW_PREDICTION_EXPERIMENT:-housing-api-predictions}
     env_file:
       - .env
     volumes:

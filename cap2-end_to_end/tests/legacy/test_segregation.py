@@ -36,7 +36,6 @@ class TestSegregationConfig:
             artifact_type="segregated_data",
             artifact_description="Test data split",
             bucket_name="test-bucket",
-            wandb_project="test-project",
             test_size=0.2,
             random_state=42,
             target_column="target",
@@ -57,7 +56,6 @@ class TestSegregationConfig:
                 gcs_test_output_path="data/test.csv",
                 artifact_root="test_data",
                 bucket_name="test-bucket",
-                wandb_project="test-project",
                 test_size=0.0,
             )
 
@@ -71,7 +69,6 @@ class TestSegregationConfig:
                 gcs_test_output_path="data/test.csv",
                 artifact_root="test_data",
                 bucket_name="test-bucket",
-                wandb_project="test-project",
                 test_size=1.0,
             )
 
@@ -85,7 +82,6 @@ class TestSegregationConfig:
                 gcs_test_output_path="data/test.csv",
                 artifact_root="test_data",
                 bucket_name="test-bucket",
-                wandb_project="test-project",
                 random_state=-1,
             )
 
@@ -98,7 +94,6 @@ class TestSegregationConfig:
             gcs_test_output_path="data/test.csv",
             artifact_root="test_data",
             bucket_name="test-bucket",
-            wandb_project="test-project",
         )
 
         assert config.artifact_type == "segregated_data"
@@ -123,7 +118,6 @@ class TestDataSegregator:
             artifact_type="segregated_data",
             artifact_description="Test data split",
             bucket_name="test-bucket",
-            wandb_project="test-project",
             test_size=0.2,
             random_state=42,
             target_column="target",
@@ -272,7 +266,6 @@ class TestDataSegregator:
                 gcs_test_output_path="data/test.csv",
                 artifact_root="test_data",
                 bucket_name="test-bucket",
-                wandb_project="test-project",
                 test_size=test_size,
                 target_column="target",
             )
@@ -345,7 +338,6 @@ class TestDataSegregatorWorkflow:
             artifact_type="segregated_data",
             artifact_description="Test data split",
             bucket_name="test-bucket",
-            wandb_project="test-project",
             test_size=0.2,
             random_state=42,
             target_column="target",

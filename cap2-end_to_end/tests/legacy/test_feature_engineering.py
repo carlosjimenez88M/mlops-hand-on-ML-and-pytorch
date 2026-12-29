@@ -33,7 +33,6 @@ class TestFeatureEngineeringConfig:
             gcs_output_path="data/output.csv",
             artifact_name="test_output",
             bucket_name="test-bucket",
-            wandb_project="test-project",
             n_clusters=10,
             gamma=0.1,
             random_state=42,
@@ -53,7 +52,6 @@ class TestFeatureEngineeringConfig:
                 gcs_output_path="data/output.csv",
                 artifact_name="test",
                 bucket_name="test-bucket",
-                wandb_project="test-project",
                 n_clusters=1,
             )
 
@@ -66,7 +64,6 @@ class TestFeatureEngineeringConfig:
                 gcs_output_path="data/output.csv",
                 artifact_name="test",
                 bucket_name="test-bucket",
-                wandb_project="test-project",
                 n_clusters=51,
             )
 
@@ -79,7 +76,6 @@ class TestFeatureEngineeringConfig:
                 gcs_output_path="data/output.csv",
                 artifact_name="test",
                 bucket_name="test-bucket",
-                wandb_project="test-project",
                 gamma=-0.1,
             )
 
@@ -130,7 +126,6 @@ class TestFeatureEngineer:
             gcs_output_path="data/output.csv",
             artifact_name="test_output",
             bucket_name="test-bucket",
-            wandb_project="test-project",
             n_clusters=10,
             gamma=0.1,
             random_state=42,

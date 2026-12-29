@@ -40,8 +40,6 @@ Monitoreo de drift por PSI.
 - `GCP_SA_KEY`
 - `GCP_PROJECT_ID`
 - `GCS_BUCKET_NAME`
-- `WANDB_API_KEY`
-- `WANDB_ENTITY` (opcional)
 
 ## Versiones de Actions (actualizadas)
 - `actions/checkout@v6`

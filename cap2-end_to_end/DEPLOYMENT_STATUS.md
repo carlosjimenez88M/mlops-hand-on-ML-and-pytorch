@@ -60,7 +60,7 @@
 5. **Performance Monitoring**
    - Current: No tracking of model performance over time
    - Needed: Monitor predictions in production
-   - **Status:** W&B logging exists but not monitored
+   - **Status:** MLflow prediction logging exists but not monitored
 
 6. **Model Versioning Strategy**
    - Current: Models saved but no clear versioning
@@ -125,7 +125,7 @@ cat src/model/06_sweep/best_params.yaml
 
 ```bash
 # Test pipeline locally
-python main.py  # Needs WANDB_API_KEY in .env
+python main.py  # Needs GCS_BUCKET_NAME and GCP_PROJECT_ID in .env
 
 # Test Docker API
 ./test_docker_api.sh  # Needs Docker running

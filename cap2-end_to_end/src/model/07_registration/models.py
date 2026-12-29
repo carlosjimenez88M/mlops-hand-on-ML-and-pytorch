@@ -32,14 +32,12 @@ class RegistrationRuntimeConfig(BaseModel):
     registered_model_name: str = Field(default="housing_price_model")
     model_stage: str = Field(default="Staging")
     target_column: str = Field(default="median_house_value")
-    wandb_project: str = Field(..., description="W&B project name")
 
     @field_validator(
         "bucket_name",
         "gcs_train_path",
         "gcs_test_path",
         "gcs_preprocessing_pipeline_path",
-        "wandb_project",
     )
     @classmethod
     def validate_not_empty(cls, value: str) -> str:
@@ -58,7 +56,6 @@ class SweepBestParamsFile(BaseModel):
     model_type: SupportedModelType = SupportedModelType.RANDOM_FOREST
     hyperparameters: dict[str, Any]
     metrics: dict[str, float]
-    sweep_url: str
 
 
 class RegistrationResult(BaseModel):

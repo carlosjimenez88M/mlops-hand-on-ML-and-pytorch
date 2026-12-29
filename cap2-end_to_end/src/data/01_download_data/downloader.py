@@ -22,10 +22,10 @@ from google.api_core import exceptions as gcp_exceptions
 from google.cloud import storage
 
 from models import (
+    DatasetMetadata,
     DownloadConfig,
     DownloadResult,
     FileStats,
-    WandBArtifactMetadata,
 )
 
 # Try to import colored logger, fall back to basic logging if not available
@@ -439,17 +439,17 @@ class DataDownloader:
             error_message=str(error),
         )
 
-    def create_wandb_metadata(self, result: DownloadResult) -> WandBArtifactMetadata:
+    def create_dataset_metadata(self, result: DownloadResult) -> DatasetMetadata:
         """
-        Create metadata for W&B artifact.
+        Create metadata logged with the dataset.
 
         Args:
             result: Download result
 
         Returns:
-            W&B artifact metadata
+            Dataset metadata
         """
-        return WandBArtifactMetadata(
+        return DatasetMetadata(
             original_url=str(self.config.file_url),
             gcs_uri=result.gcs_uri,
             bucket=self.config.bucket_name,

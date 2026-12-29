@@ -46,10 +46,6 @@ cat > .env << EOF
 GCP_PROJECT_ID=your-project-id
 GCS_BUCKET_NAME=your-bucket-name
 
-# W&B Configuration
-WANDB_API_KEY=your-wandb-api-key
-WANDB_PROJECT=housing-mlops-api
-
 # MLflow (opcional)
 MLFLOW_MODEL_NAME=housing-price-model
 MLFLOW_MODEL_STAGE=Production
@@ -236,7 +232,7 @@ make run-download
 # Ejecutar solo preprocessing
 make run-preprocessing
 
-# Ejecutar hyperparameter sweep (W&B)
+# Ejecutar hyperparameter sweep (Optuna + MLflow)
 make run-sweep
 ```
 
@@ -329,7 +325,7 @@ make clean
 │  │ 03. Feature Engineering  → K-Means clustering        │  │
 │  │ 04. Data Segregation     → Train/Test split          │  │
 │  │ 05. Model Selection      → 5 algoritmos              │  │
-│  │ 06. Hyperparameter Sweep → W&B Bayesian             │  │
+│  │ 06. Hyperparameter Sweep → Optuna + MLflow          │  │
 │  │ 07. Model Registration   → MLflow + Local PKL       │  │
 │  └──────────────────────────────────────────────────────┘  │
 └─────────────────────────────────────────────────────────────┘
@@ -360,7 +356,7 @@ make clean
 │  ┌─────────────────────────────────────────────────────┐   │
 │  │         Modelo ML (Random Forest)                    │   │
 │  │         - Predicción                                 │   │
-│  │         - Logging a W&B                              │   │
+│  │         - Logging a MLflow                           │   │
 │  └─────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────┘
 ```
@@ -685,18 +681,10 @@ docker-compose logs -f streamlit
 docker-compose logs --tail=100
 ```
 
-### Métricas en W&B
+### Métricas del API
 
-```bash
-# Acceder al dashboard
-# https://wandb.ai/<your-entity>/housing-mlops-api
-
-# Métricas trackeadas:
-# - predictions/count
-# - predictions/avg_price
-# - predictions/response_time_ms
-# - predictions/errors
-```
+Con `MLFLOW_TRACKING_URI` definido, cada petición agrega un punto al experimento
+`housing-api-predictions`: `prediction_count`, `prediction_mean`, `response_time_ms` y los errores.
 
 ### MLflow Tracking
 
@@ -731,7 +719,7 @@ gcloud run deploy housing-price-api \
   --allow-unauthenticated \
   --memory 2Gi \
   --cpu 2 \
-  --set-env-vars "LOCAL_MODEL_PATH=/app/models/trained/housing_price_model.pkl,WANDB_API_KEY=$WANDB_API_KEY"
+  --set-env-vars "LOCAL_MODEL_PATH=/app/models/trained/housing_price_model.pkl"
 
 # 3. Obtener URL
 gcloud run services describe housing-price-api --region us-central1 --format 'value(status.url)'

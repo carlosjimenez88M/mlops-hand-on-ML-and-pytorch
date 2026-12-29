@@ -45,7 +45,7 @@ pytest tests/test_integration_simple.py -v
 
 ### Run Pipeline
 ```bash
-python main.py  # Needs .env with WANDB_API_KEY
+python main.py  # Needs .env with GCS_BUCKET_NAME and GCP_PROJECT_ID
 ```
 
 ### Test API

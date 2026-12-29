@@ -34,7 +34,6 @@ print_green "==========================================="
 echo ""
 print_yellow "Configuration:"
 echo "  GCS Bucket: $GCS_BUCKET_NAME"
-echo "  W&B Project: ${WANDB_PROJECT:-housing-mlops-gcp}"
 echo "  Imputation: auto (selects best method)"
 echo "  Feature Engineering: enabled"
 print_green "==========================================="
@@ -49,7 +48,6 @@ python src/data/02_preprocessing_and_imputation/main.py \
   --artifact_type "processed_data" \
   --artifact_description "California Housing - Processed data" \
   --bucket_name "$GCS_BUCKET_NAME" \
-  --wandb_project "${WANDB_PROJECT:-housing-mlops-gcp}" \
   --imputation_strategy "auto" \
   --create_features "True"
 

@@ -101,7 +101,6 @@ def download_config_dict():
         "artifact_description": "California housing dataset",
         "gcs_output_path": "data/01-raw/housing.csv",
         "bucket_name": "test-bucket",
-        "wandb_project": "housing-mlops-gcp",
     }
 
 
@@ -116,7 +115,6 @@ def preprocessing_config_dict():
         "artifact_type": "processed_data",
         "artifact_description": "Processed housing data",
         "bucket_name": "test-bucket",
-        "wandb_project": "housing-mlops-gcp",
         "imputation_strategy": "median",
         "create_features": True,
     }

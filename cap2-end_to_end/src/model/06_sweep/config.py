@@ -5,10 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class SweepConfig(BaseSettings):
-    """Configuration for W&B sweep execution."""
-
-    wandb_project: str = Field(default="housing-mlops-gcp", description="W&B project name")
-    wandb_entity: str = Field(default="", description="W&B entity/team name")
+    """Configuration for hyperparameter search."""
 
     bucket_name: str = Field(..., description="GCS bucket name")
     train_data_path: str = Field(..., description="Path to training data in GCS")

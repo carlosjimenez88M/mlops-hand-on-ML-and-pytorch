@@ -20,10 +20,10 @@ from imputation_analyzer import ImputationAnalyzer
 from matplotlib.figure import Figure
 
 from models import (
+    DatasetMetadata,
     PreprocessingConfig,
     PreprocessingResult,
     PreprocessingStats,
-    WandBArtifactMetadata,
 )
 
 try:
@@ -450,9 +450,9 @@ class DataPreprocessor:
 
         return plots
 
-    def create_wandb_metadata(self, result: PreprocessingResult) -> WandBArtifactMetadata:
-        """Creates metadata for W&B artifact."""
-        return WandBArtifactMetadata(
+    def create_dataset_metadata(self, result: PreprocessingResult) -> DatasetMetadata:
+        """Creates metadata logged with the dataset."""
+        return DatasetMetadata(
             input_artifact=self.config.input_artifact_name,
             input_gcs_uri=result.gcs_input_uri,
             output_gcs_uri=result.gcs_output_uri,

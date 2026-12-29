@@ -58,7 +58,6 @@ fi
 print_header "Pipeline Configuration"
 print_green "  GCS Bucket: $GCS_BUCKET_NAME"
 print_green "  GCP Project: ${GCP_PROJECT_ID:-Not set}"
-print_green "  W&B Project: ${WANDB_PROJECT:-housing-mlops-gcp}"
 echo ""
 
 # Track execution time
@@ -77,8 +76,7 @@ if python src/data/01_download_data/main.py \
     --artifact_type "raw_data" \
     --artifact_description "California Housing - Raw data in GCS only" \
     --gcs_output_path "data/01-raw/housing.csv" \
-    --bucket_name "$GCS_BUCKET_NAME" \
-    --wandb_project "${WANDB_PROJECT:-housing-mlops-gcp}"; then
+    --bucket_name "$GCS_BUCKET_NAME"; then
 
     print_green "Data download completed successfully!"
 else
@@ -101,7 +99,6 @@ if python src/data/02_preprocessing_and_imputation/main.py \
     --artifact_type "processed_data" \
     --artifact_description "California Housing - Processed data with imputation" \
     --bucket_name "$GCS_BUCKET_NAME" \
-    --wandb_project "${WANDB_PROJECT:-housing-mlops-gcp}" \
     --imputation_strategy "auto" \
     --create_features "True"; then
 
@@ -125,7 +122,7 @@ echo ""
 
 print_yellow "Next steps:"
 echo "  - Check GCS bucket: gs://$GCS_BUCKET_NAME"
-echo "  - Review W&B artifacts at: https://wandb.ai/${WANDB_ENTITY:-your-entity}/${WANDB_PROJECT:-housing-mlops-gcp}"
+echo "  - Review the runs with: mlflow ui --backend-store-uri sqlite:///mlflow.db"
 echo "  - Run tests: make test"
 echo "  - Check coverage: make coverage"
 echo ""

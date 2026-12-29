@@ -12,10 +12,9 @@ Date: 2025-11-25
 import argparse
 import logging
 import sys
-from datetime import datetime
 from pathlib import Path
 
-import wandb
+import mlflow
 from config import settings
 from downloader import DataDownloader
 from pydantic import ValidationError
@@ -62,13 +61,11 @@ def main(args: argparse.Namespace) -> int:
             artifact_description=args.artifact_description,
             gcs_output_path=args.gcs_output_path,
             bucket_name=args.bucket_name,
-            wandb_project=args.wandb_project,
         )
 
         logger.info("Configuration validated:")
         logger.info(f"  URL: {config.file_url}")
         logger.info(f"  GCS Output: gs://{config.bucket_name}/{config.gcs_output_path}")
-        logger.info(f"  W&B Project: {config.wandb_project}")
         logger.info("  Mode: NO local storage")
 
     except ValidationError as e:
@@ -80,64 +77,31 @@ def main(args: argparse.Namespace) -> int:
     # 2. Initialize downloader
     downloader = DataDownloader(config)
 
-    # 3. Initialize W&B
-    logger.info("\nInitializing Weights & Biases...")
-
     try:
-        with wandb.init(
-            project=config.wandb_project,
-            job_type="download_data",
-            name=f"download_{datetime.now().strftime('%Y%m%d_%H%M%S')}",
-            tags=["data-download", "pipeline-step-1", "gcs-only"],
-            config=config.model_dump(mode="json"),
-        ) as run:
-            # 4. Execute download
+        # Under `mlflow run` this resumes the run created by the orchestrator.
+        with mlflow.start_run(run_name="01_download_data"):
+            # 3. Execute download
             result = downloader.run()
 
             if not result.success:
-                logger.error(f"Download failed: {result.error_message}")
-                return 1
+                raise RuntimeError(f"Download failed: {result.error_message}")
 
-            # 5. Create metadata for W&B
-            metadata = downloader.create_wandb_metadata(result)
-
-            # 6. Create artifact in W&B
-            logger.info("\nCreating artifact in W&B...")
-            artifact = wandb.Artifact(
-                name=config.artifact_name,
-                type=config.artifact_type,
-                description=config.artifact_description or "Downloaded dataset (GCS only)",
-                metadata=metadata.to_dict(),
-            )
-
-            artifact.add_reference(result.gcs_uri, name="gcs_location", checksum=False)
-
-            # 7. Log artifact
-            logger.info("Logging artifact to W&B...")
-            run.log_artifact(artifact)
-            artifact.wait()
-
-            # 8. Log metrics
-            run.summary.update(
-                {
-                    "file_size_mb": result.stats.file_size_mb,
-                    "gcs_uri": result.gcs_uri,
-                    "storage_type": "gcs_only",
-                    "has_missing_values": result.stats.has_missing_values,
-                }
-            )
-
+            # 4. Record where the data lives and what it looks like (the data stays in GCS)
+            metadata = downloader.create_dataset_metadata(result)
+            mlflow.log_dict(metadata.to_dict(), "dataset/raw_metadata.json")
+            mlflow.set_tags({"dataset_name": config.artifact_name, "gcs_uri": result.gcs_uri})
+            mlflow.log_metric("file_size_mb", result.stats.file_size_mb)
             if result.stats.n_rows:
-                run.summary.update(
+                mlflow.log_metrics(
                     {"n_rows": result.stats.n_rows, "n_columns": result.stats.n_columns}
                 )
 
-            # 9. Final report
+            # 5. Final report
             logger.info("\n" + "=" * 70)
             logger.info("DOWNLOAD COMPLETED SUCCESSFULLY")
             logger.info("=" * 70)
             logger.info(f"  - GCS URI: {result.gcs_uri}")
-            logger.info(f"  - W&B Artifact: {config.artifact_name}")
+            logger.info(f"  - Dataset: {config.artifact_name}")
             logger.info(f"  - Size: {result.stats.file_size_mb} MB")
             logger.info("  - Storage: GCS ONLY (no local copy)")
 
@@ -181,9 +145,7 @@ Everything is stored directly in GCS.
 
     parser.add_argument("--file_url", type=str, required=True, help="URL of the file to download")
 
-    parser.add_argument(
-        "--artifact_name", type=str, required=True, help="Name of the artifact in W&B"
-    )
+    parser.add_argument("--artifact_name", type=str, required=True, help="Name of the artifact")
 
     parser.add_argument(
         "--artifact_type",
@@ -208,10 +170,6 @@ Everything is stored directly in GCS.
         type=str,
         default=settings.GCS_BUCKET_NAME,
         help="GCS bucket name (without gs://)",
-    )
-
-    parser.add_argument(
-        "--wandb_project", type=str, default=settings.WANDB_PROJECT, help="Project name in W&B"
     )
 
     args = parser.parse_args()

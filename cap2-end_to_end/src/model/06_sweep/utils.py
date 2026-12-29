@@ -8,6 +8,7 @@ import os
 from typing import Any
 
 import numpy as np
+import optuna
 import pandas as pd
 from google.cloud import storage
 from sklearn.base import RegressorMixin
@@ -200,9 +201,7 @@ class ModelFactory:
         goal = "minimize"
 
         base = {
-            "method": "bayes",
             "metric": {"name": metric_name, "goal": goal},
-            "early_terminate": {"type": "hyperband", "min_iter": 8, "eta": 3, "s": 2},
         }
 
         if model_type == SupportedModelType.RANDOM_FOREST:
@@ -213,14 +212,13 @@ class ModelFactory:
                 "min_samples_leaf": {"min": 1, "max": 10},
                 "max_features": {"values": ["sqrt", "log2"]},
             }
-            base["name"] = "housing-rf-bayes"
             return base
 
         if model_type == SupportedModelType.GRADIENT_BOOSTING:
             base["parameters"] = {
                 "n_estimators": {"min": 50, "max": 450},
                 "learning_rate": {
-                    "distribution": "log_uniform_values",
+                    "log": True,
                     "min": 0.005,
                     "max": 0.3,
                 },
@@ -230,29 +228,26 @@ class ModelFactory:
                 "subsample": {"min": 0.6, "max": 1.0},
                 "max_features": {"values": ["sqrt", "log2", None]},
             }
-            base["name"] = "housing-gb-bayes"
             return base
 
         if model_type == SupportedModelType.RIDGE:
             base["parameters"] = {
                 "alpha": {
-                    "distribution": "log_uniform_values",
+                    "log": True,
                     "min": 0.0001,
                     "max": 100.0,
                 }
             }
-            base["name"] = "housing-ridge-bayes"
             return base
 
         if model_type == SupportedModelType.LASSO:
             base["parameters"] = {
                 "alpha": {
-                    "distribution": "log_uniform_values",
+                    "log": True,
                     "min": 0.0001,
                     "max": 100.0,
                 }
             }
-            base["name"] = "housing-lasso-bayes"
             return base
 
         base["parameters"] = {
@@ -261,8 +256,22 @@ class ModelFactory:
             "min_samples_leaf": {"min": 1, "max": 10},
             "max_features": {"values": ["sqrt", "log2", None]},
         }
-        base["name"] = "housing-dt-bayes"
         return base
+
+
+def suggest_params(trial: optuna.Trial, space: dict[str, dict[str, Any]]) -> dict[str, Any]:
+    """Draw one candidate from the search space declared in the sweep configuration."""
+    params: dict[str, Any] = {}
+    for name, spec in space.items():
+        if "values" in spec:
+            params[name] = trial.suggest_categorical(name, spec["values"])
+        elif isinstance(spec["min"], int) and isinstance(spec["max"], int):
+            params[name] = trial.suggest_int(name, spec["min"], spec["max"])
+        else:
+            params[name] = trial.suggest_float(
+                name, spec["min"], spec["max"], log=spec.get("log", False)
+            )
+    return params
 
 
 def mean_absolute_percentage_error(y_true: np.ndarray, y_pred: np.ndarray) -> float:

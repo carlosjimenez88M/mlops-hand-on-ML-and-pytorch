@@ -2,7 +2,7 @@
 
 **Status**:  Production Ready | **Model Version**: 5 | **MAPE**: 20.40%
 
-Complete end-to-end MLOps pipeline for California housing price prediction using Random Forest, with W&B Sweep optimization and MLflow Model Registry integration.
+Complete end-to-end MLOps pipeline for California housing price prediction with MLflow for tracking, search results, model registry and serving logs.
 
 ---
 
@@ -63,7 +63,7 @@ Features: 14 (8 numerical + 5 categorical + 1 engineered)
 03. Feature Engineering   → Create cluster labels, encode categories
 04. Data Segregation      → 80/20 train/test split
 05. Model Selection       → Compare 5 algorithms
-06. Hyperparameter Sweep  → W&B Bayesian optimization
+06. Hyperparameter Sweep  → Optuna search, one MLflow run per trial
 07. Model Registration    → MLflow Model Registry + local save
 ```
 
@@ -95,13 +95,8 @@ GCS_BUCKET_NAME=your-gcs-bucket
 GCP_PROJECT_ID=your-project-id
 GOOGLE_APPLICATION_CREDENTIALS=/path/to/credentials.json
 
-# Weights & Biases
-WANDB_PROJECT=housing-mlops-gcp
-WANDB_ENTITY=your-wandb-username
-WANDB_API_KEY=your-wandb-api-key-here
-
-# MLflow
-MLFLOW_TRACKING_URI=./mlruns
+# MLflow (empty: local SQLite file, mlflow.db)
+MLFLOW_TRACKING_URI=
 ```
 
 ** Security**: Never commit `.env` files to Git!
@@ -173,14 +168,14 @@ curl -X POST "http://localhost:8000/predict" \
 
 ### Model Training
 -  5 algorithm comparison (Random Forest, Gradient Boosting, etc.)
--  Bayesian hyperparameter optimization with W&B Sweep
+-  Bayesian hyperparameter optimization with Optuna
 -  Business metrics (MAPE, Within-X%)
 -  MLflow experiment tracking
 -  Automatic model versioning
 
 ### MLOps Best Practices
 -  Reproducible pipelines (Hydra configuration)
--  Experiment tracking (MLflow + W&B)
+-  Experiment tracking (MLflow)
 -  Model registry (MLflow)
 -  CI/CD with GitHub Actions
 -  FastAPI REST API
@@ -191,11 +186,11 @@ curl -X POST "http://localhost:8000/predict" \
 
 ##  Hyperparameter Optimization
 
-### W&B Sweep Configuration
+### Sweep Configuration
 ```yaml
-Method: Bayesian Optimization
-Metric: MAPE (minimize)
-Early Termination: Hyperband
+Sampler: Optuna TPE (seeded)
+Metric: wMAPE (minimize), 3-fold cross-validation on the training split
+Pruner: median, checked after each fold
 
 Parameters:
   n_estimators: [50-500]
@@ -205,22 +200,8 @@ Parameters:
   max_features: ['sqrt', 'log2']
 ```
 
-### Why Fast Training is Expected
-
-**User Question**: "¿El modelo usa todos los datos? Se ejecuta muy rápido."
-
-**Answer**:  YES, uses ALL data (20,640 samples, 14 features). Fast because:
-
-| Factor | Explanation |
-|--------|-------------|
-| **Bayesian Optimization** | Smart sampling (not exhaustive GridSearch) |
-| **Early Termination** | Stops unpromising runs automatically |
-| **Single Training** | One model per combination (no cross-validation per run) |
-| **Data Caching** | Loads once, reuses across runs |
-
-**Comparison**:
-- GridSearch: 50 combinations × 5-fold CV = 250 models (~2 hours)
-- W&B Bayesian: 5 intelligent runs = 5 models (~2-3 minutes)
+Candidates never see the test split. The winner is refitted on the full training split and
+measured on test once. Each trial is a nested MLflow run under `06_sweep`.
 
 ---
 
@@ -267,7 +248,6 @@ docker build -t housing-price-api -f api/Dockerfile .
 
 # Run container
 docker run -p 8000:8000 \
-  -e WANDB_API_KEY=$WANDB_API_KEY \
   -e MLFLOW_TRACKING_URI=./mlruns \
   housing-price-api
 ```
@@ -281,8 +261,7 @@ gcloud run deploy housing-price-api \
   --source api/ \
   --platform managed \
   --region us-central1 \
-  --allow-unauthenticated \
-  --set-env-vars "WANDB_API_KEY=$WANDB_API_KEY"
+  --allow-unauthenticated
 ```
 
 #### Cloud Functions
@@ -305,16 +284,16 @@ See `api/DEPLOYMENT_CLOUD_FUNCTIONS.md` for detailed instructions.
 ### MLflow UI
 ```bash
 # Start MLflow server
-mlflow ui
+mlflow ui --backend-store-uri sqlite:///mlflow.db
 
 # Navigate to: http://localhost:5000
 # View: Experiments, runs, models, metrics
 ```
 
-### Weights & Biases
-- **Project**: https://wandb.ai/<your-entity>/housing-mlops-gcp
-- **Sweeps**: View hyperparameter optimization results
-- **Artifacts**: Training/test data, model metadata
+### What is in MLflow
+- `end_to_end_pipeline`: one parent run per execution, one child per step
+- `06_sweep`: one nested run per trial, with parameters and per-fold scores
+- `housing-api-predictions`: serving metrics, when the API has `MLFLOW_TRACKING_URI`
 
 ### Model Registry
 ```python
@@ -364,15 +343,13 @@ GitHub Actions workflows in `.github/workflows/`:
 
 ⏳ **REQUIRED - DO NOW**:
 1. **Revoke old key**: https://wandb.ai/settings → API keys → Revoke `d9eeb1a...`
-2. **Generate new key**: In same settings page → Generate new key
-3. **Force push to GitHub**:
+2. **Force push to GitHub**:
    ```bash
    cd /Users/carlosdaniel/Documents/Projects/Personal_Projects/mlops-hand-on-ML-and-pytorch
    git push origin --force --all
    git push origin --force --tags
    ```
-4. **Update GitHub Secret**: Settings → Secrets → Update `WANDB_API_KEY`
-5. **Update local .env**: Replace old key with new one
+3. **Delete the GitHub secret** `WANDB_API_KEY`: the pipeline no longer uses W&B
 
 **Why urgent**: Old key is still active and can be used until revoked!
 
@@ -396,7 +373,7 @@ GitHub Actions workflows in `.github/workflows/`:
 - `.env.example` - Environment template
 
 ### External Resources
-- **W&B Docs**: https://docs.wandb.ai/
+- **Optuna Docs**: https://optuna.readthedocs.io/
 - **MLflow Docs**: https://mlflow.org/docs/latest/
 - **Hydra Config**: https://hydra.cc/
 - **FastAPI**: https://fastapi.tiangolo.com/
@@ -430,15 +407,6 @@ uv run mypy src/
 
 ##  Troubleshooting
 
-### W&B Web UI Error
-**Issue**: `Cannot query field "codePathLocal" on type "RunInfo"`
-
-**Solution**: This is a W&B platform GraphQL bug, NOT your pipeline:
--  Your data is logged successfully
--  Use MLflow UI instead: `mlflow ui`
--  Or clear browser cache and retry
--  See: https://github.com/wandb/wandb/issues
-
 ### Model Not Loading
 ```python
 # If MLflow model fails, use local file
@@ -460,7 +428,6 @@ gcloud auth activate-service-account --key-file=$GOOGLE_APPLICATION_CREDENTIALS
 
 - **Issues**: https://github.com/carlosjimenez88M/mlops-hand-on-ML-and-pytorch/issues
 - **Email**: danieljimenez88m@gmail.com
-- **W&B Support**: support@wandb.ai
 
 ---
 

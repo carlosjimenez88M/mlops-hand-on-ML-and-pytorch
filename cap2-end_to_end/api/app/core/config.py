@@ -24,9 +24,8 @@ class Settings(BaseSettings):
     # Model - Local (fallback)
     LOCAL_MODEL_PATH: str = "models/trained/housing_price_model.pkl"
 
-    # Weights & Biases
-    WANDB_API_KEY: str = ""
-    WANDB_PROJECT: str = "housing-mlops-api"
+    # Prediction logging (needs MLFLOW_TRACKING_URI; empty name disables it)
+    MLFLOW_PREDICTION_EXPERIMENT: str = "housing-api-predictions"
 
     model_config = SettingsConfigDict(
         env_file=".env",

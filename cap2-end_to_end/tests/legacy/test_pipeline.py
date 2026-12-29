@@ -138,7 +138,7 @@ def check_dependencies():
     required_packages = [
         "mlflow",
         "hydra",
-        "wandb",
+        "optuna",
         "google.cloud.storage",
         "pydantic",
         "dotenv",

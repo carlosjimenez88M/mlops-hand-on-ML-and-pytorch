@@ -12,7 +12,6 @@ echo "========================================="
 echo "Variables cargadas:"
 echo "  GCS_BUCKET_NAME: $GCS_BUCKET_NAME"
 echo "  GCP_PROJECT_ID: $GCP_PROJECT_ID"
-echo "  WANDB_PROJECT: $WANDB_PROJECT"
 echo "========================================="
 echo ""
 
@@ -23,5 +22,4 @@ python src/data/01_download_data/main.py \
   --artifact_type "raw_data" \
   --artifact_description "California Housing - Raw data in GCS only" \
   --gcs_output_path "data/01-raw/housing.csv" \
-  --bucket_name "$GCS_BUCKET_NAME" \
-  --wandb_project "$WANDB_PROJECT"
+  --bucket_name "$GCS_BUCKET_NAME"
