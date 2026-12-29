@@ -227,6 +227,10 @@ def run_feature_engineering(config: DictConfig, root_path: Path) -> None:
             "input_artifact_name": config["feature_engineering"]["input_artifact_name"],
             "gcs_input_path": config["feature_engineering"]["gcs_input_path"],
             "gcs_output_path": config["feature_engineering"]["gcs_output_path"],
+            "gcs_pipeline_output_path": config["feature_engineering"].get(
+                "gcs_pipeline_output_path",
+                "data/03-features/preprocessing_pipeline.pkl",
+            ),
             "artifact_name": config["feature_engineering"]["artifact_name"],
             "artifact_type": config["feature_engineering"]["artifact_type"],
             "artifact_description": config["feature_engineering"]["artifact_description"],
@@ -414,6 +418,10 @@ def run_registration(config: DictConfig, root_path: Path) -> None:
             "bucket_name": config["gcs"]["bucket_name"],
             "gcs_train_path": config["registration"]["gcs_train_path"],
             "gcs_test_path": config["registration"]["gcs_test_path"],
+            "gcs_preprocessing_pipeline_path": config["registration"].get(
+                "gcs_preprocessing_pipeline_path",
+                "data/03-features/preprocessing_pipeline.pkl",
+            ),
             "best_params_path": best_params_path,
             "registered_model_name": config["registration"]["registered_model_name"],
             "model_stage": config["registration"]["model_stage"],

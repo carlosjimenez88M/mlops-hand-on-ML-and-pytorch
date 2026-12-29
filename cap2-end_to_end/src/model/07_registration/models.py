@@ -24,13 +24,23 @@ class RegistrationRuntimeConfig(BaseModel):
     bucket_name: str = Field(..., description="GCS bucket name")
     gcs_train_path: str = Field(..., description="Path to training data in GCS")
     gcs_test_path: str = Field(..., description="Path to test data in GCS")
+    gcs_preprocessing_pipeline_path: str = Field(
+        default="data/03-features/preprocessing_pipeline.pkl",
+        description="Path to fitted preprocessing pipeline in GCS",
+    )
     best_params_path: str = Field(..., description="Path to best_params.yaml")
     registered_model_name: str = Field(default="housing_price_model")
     model_stage: str = Field(default="Staging")
     target_column: str = Field(default="median_house_value")
     wandb_project: str = Field(..., description="W&B project name")
 
-    @field_validator("bucket_name", "gcs_train_path", "gcs_test_path", "wandb_project")
+    @field_validator(
+        "bucket_name",
+        "gcs_train_path",
+        "gcs_test_path",
+        "gcs_preprocessing_pipeline_path",
+        "wandb_project",
+    )
     @classmethod
     def validate_not_empty(cls, value: str) -> str:
         stripped = value.strip()

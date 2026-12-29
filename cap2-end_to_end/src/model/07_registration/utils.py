@@ -9,17 +9,18 @@ import pickle
 from pathlib import Path
 from typing import Any
 
+import joblib
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
 from google.cloud import storage
+from models import SupportedModelType
 from sklearn.base import RegressorMixin
 from sklearn.ensemble import GradientBoostingRegressor, RandomForestRegressor
 from sklearn.linear_model import Lasso, Ridge
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
+from sklearn.pipeline import Pipeline
 from sklearn.tree import DecisionTreeRegressor
-
-from models import SupportedModelType
 
 logger = logging.getLogger(__name__)
 
@@ -52,6 +53,14 @@ class GCSDataRepository:
 
         logger.info("Loaded DataFrame: %s rows, %s columns", df.shape[0], df.shape[1])
         return df
+
+    def download_pickle(self, gcs_path: str) -> Any:
+        """Download and deserialize a pickle/joblib artifact from GCS."""
+        logger.info("Downloading artifact from GCS: gs://%s/%s", self.bucket_name, gcs_path)
+
+        blob = self._bucket.blob(gcs_path)
+        content = blob.download_as_bytes()
+        return joblib.load(io.BytesIO(content))
 
     def upload_pickle(self, obj: Any, gcs_path: str) -> str:
         """Serialize object as pickle and upload it to GCS."""
@@ -228,13 +237,15 @@ def save_model_locally(model: RegressorMixin, output_path: Path) -> None:
     logger.info("Model saved to: %s", output_path)
 
 
-def _extract_importance_values(model: RegressorMixin) -> np.ndarray | None:
+def _extract_importance_values(model: Any) -> np.ndarray | None:
     """Extract feature importance/coefficients depending on model family."""
-    if hasattr(model, "feature_importances_"):
-        return np.asarray(getattr(model, "feature_importances_"), dtype=float)
+    estimator = model.named_steps.get("model", model) if isinstance(model, Pipeline) else model
 
-    if hasattr(model, "coef_"):
-        coefficients = np.asarray(getattr(model, "coef_"), dtype=float)
+    if hasattr(estimator, "feature_importances_"):
+        return np.asarray(getattr(estimator, "feature_importances_"), dtype=float)
+
+    if hasattr(estimator, "coef_"):
+        coefficients = np.asarray(getattr(estimator, "coef_"), dtype=float)
         return np.abs(coefficients).reshape(-1)
 
     return None

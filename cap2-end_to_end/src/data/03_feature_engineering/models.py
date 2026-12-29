@@ -4,7 +4,8 @@ Author: Carlos Daniel Jiménez
 Date: 2026-01-13
 """
 
-from typing import List
+from pathlib import Path
+from typing import List, Optional
 
 from pydantic import BaseModel, Field, field_validator
 
@@ -15,6 +16,10 @@ class FeatureEngineeringConfig(BaseModel):
     input_artifact_name: str = Field(..., description="Name of the input artifact from W&B")
     gcs_input_path: str = Field(..., description="GCS path to input data")
     gcs_output_path: str = Field(..., description="GCS path for processed data")
+    gcs_pipeline_output_path: Optional[str] = Field(
+        default=None,
+        description="GCS path for serialized fitted preprocessing pipeline",
+    )
     artifact_name: str = Field(..., description="Name of the output artifact in W&B")
     artifact_type: str = Field(default="engineered_features", description="Type of artifact")
     artifact_description: str = Field(default="", description="Artifact description")
@@ -23,6 +28,17 @@ class FeatureEngineeringConfig(BaseModel):
     n_clusters: int = Field(default=10, description="Number of clusters for geo features")
     gamma: float = Field(default=0.1, description="Gamma parameter for clustering")
     random_state: int = Field(default=42, description="Random state for reproducibility")
+
+    @property
+    def resolved_gcs_pipeline_output_path(self) -> str:
+        """Return explicit pipeline GCS path or sibling path next to engineered features."""
+        if self.gcs_pipeline_output_path and self.gcs_pipeline_output_path.strip():
+            return self.gcs_pipeline_output_path.strip()
+
+        output_parent = Path(self.gcs_output_path).parent
+        if str(output_parent) in ("", "."):
+            return "preprocessing_pipeline.pkl"
+        return (output_parent / "preprocessing_pipeline.pkl").as_posix()
 
     @field_validator("n_clusters")
     def validate_n_clusters(cls, v):

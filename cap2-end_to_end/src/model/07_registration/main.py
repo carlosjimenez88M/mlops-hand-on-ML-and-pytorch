@@ -11,16 +11,16 @@ from typing import Any
 
 import mlflow
 import mlflow.sklearn
+import wandb
 import yaml
 from mlflow.tracking import MlflowClient
-
-import wandb
 from models import (
     RegistrationResult,
     RegistrationRuntimeConfig,
     SupportedModelType,
     SweepBestParamsFile,
 )
+
 from utils import (
     GCSDataRepository,
     create_feature_importance_plot,
@@ -30,11 +30,15 @@ from utils import (
     train_final_model,
 )
 
-try:
-    project_root = Path(__file__).resolve().parents[3]
-    if str(project_root) not in sys.path:
-        sys.path.insert(0, str(project_root))
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+API_DIR = PROJECT_ROOT / "api"
+for _path in (PROJECT_ROOT, API_DIR):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
 
+from app.core.features import build_serving_pipeline  # noqa: E402
+
+try:
     from src.utils.colored_logger import setup_colored_logger
 
     setup_colored_logger()
@@ -230,6 +234,14 @@ class RegistrationWorkflow:
                 )
                 metrics = evaluate_model(model=model, x_test=x_test, y_test=y_test)
 
+                preprocessing_pipeline = self.repository.download_pickle(
+                    self.config.gcs_preprocessing_pipeline_path
+                )
+                serving_pipeline = build_serving_pipeline(
+                    preprocessing=preprocessing_pipeline,
+                    model=model,
+                )
+
                 mlflow.log_param("model_type", model_type.value)
                 mlflow.log_params(params)
                 mlflow.log_metrics(metrics)
@@ -254,7 +266,7 @@ class RegistrationWorkflow:
                     mlflow.log_artifact(str(plot_path), artifact_path="plots")
 
                 model_uri, model_version, run_id = self._register_model_to_mlflow(
-                    model=model,
+                    model=serving_pipeline,
                     model_name=self.config.registered_model_name,
                     model_stage=self.config.model_stage,
                     model_type=model_type,
@@ -267,9 +279,9 @@ class RegistrationWorkflow:
                 )
 
                 model_path = Path("models/trained") / f"{self.config.registered_model_name}.pkl"
-                save_model_locally(model=model, output_path=model_path)
+                save_model_locally(model=serving_pipeline, output_path=model_path)
                 gcs_model_uri = self.repository.upload_pickle(
-                    obj=model,
+                    obj=serving_pipeline,
                     gcs_path=f"models/07-registration/{self.config.registered_model_name}.pkl",
                 )
 
@@ -342,6 +354,11 @@ def parse_args() -> RegistrationRuntimeConfig:
     parser.add_argument("--bucket_name", type=str, required=True)
     parser.add_argument("--gcs_train_path", type=str, required=True)
     parser.add_argument("--gcs_test_path", type=str, required=True)
+    parser.add_argument(
+        "--gcs_preprocessing_pipeline_path",
+        type=str,
+        default="data/03-features/preprocessing_pipeline.pkl",
+    )
     parser.add_argument("--best_params_path", type=str, required=True)
     parser.add_argument("--registered_model_name", type=str, default="housing_price_model")
     parser.add_argument("--model_stage", type=str, default="Staging")

@@ -8,9 +8,8 @@ import argparse
 import logging
 import sys
 
-from feature_engineer import FeatureEngineer
-
 import wandb
+from feature_engineer import FeatureEngineer
 from models import FeatureEngineeringConfig
 
 try:
@@ -43,6 +42,13 @@ def main():
         type=str,
         required=True,
         help="GCS path for processed data (without gs://bucket/)",
+    )
+
+    parser.add_argument(
+        "--gcs_pipeline_output_path",
+        type=str,
+        default="data/03-features/preprocessing_pipeline.pkl",
+        help="GCS path for fitted preprocessing pipeline (without gs://bucket/)",
     )
 
     parser.add_argument(
@@ -105,6 +111,7 @@ def main():
             input_artifact_name=args.input_artifact_name,
             gcs_input_path=args.gcs_input_path,
             gcs_output_path=args.gcs_output_path,
+            gcs_pipeline_output_path=args.gcs_pipeline_output_path,
             artifact_name=args.artifact_name,
             artifact_type=args.artifact_type,
             artifact_description=args.artifact_description,
@@ -124,6 +131,7 @@ def main():
             "input_shape": result_data["df_shape"],
             "features_added": result_data["result"].features_added,
             "gcs_output_uri": result_data["gcs_uri"],
+            "gcs_pipeline_output_uri": result_data["pipeline_gcs_uri"],
             "optimization_enabled": result_data["optimization_enabled"],
         }
 
@@ -159,6 +167,10 @@ def main():
         )
 
         artifact.add_reference(result_data["gcs_uri"], name="engineered_data.csv")
+        artifact.add_reference(
+            result_data["pipeline_gcs_uri"],
+            name="preprocessing_pipeline.pkl",
+        )
 
         run.log_artifact(artifact)
 

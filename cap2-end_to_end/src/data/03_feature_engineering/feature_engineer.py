@@ -8,59 +8,41 @@ from __future__ import annotations
 
 import io
 import logging
+import pickle
 import sys
+from pathlib import Path
 from typing import Dict, List, Optional, Tuple
 
 import matplotlib.pyplot as plt
 import numpy as np
 import pandas as pd
+import wandb
 from google.cloud import storage
-from sklearn.base import BaseEstimator, TransformerMixin
+from models import FeatureEngineeringConfig, TransformationResult
 from sklearn.cluster import KMeans
 from sklearn.compose import ColumnTransformer
-from sklearn.impute import SimpleImputer
 from sklearn.metrics import calinski_harabasz_score
-from sklearn.pipeline import Pipeline
-from sklearn.preprocessing import OneHotEncoder, StandardScaler
 
-import wandb
-from models import FeatureEngineeringConfig, TransformationResult
+PROJECT_ROOT = Path(__file__).resolve().parents[3]
+API_DIR = PROJECT_ROOT / "api"
+for _path in (PROJECT_ROOT, API_DIR):
+    if str(_path) not in sys.path:
+        sys.path.insert(0, str(_path))
+
+from app.core.features import (  # noqa: E402
+    CATEGORICAL_FEATURES,
+    NUMERIC_FEATURES,
+    ClusterSimilarity,
+    build_preprocessing,
+)
 
 try:
-    sys.path.insert(0, str(__file__).rsplit("/", 5)[0])
     from src.utils.colored_logger import setup_colored_logger
 
     logger = setup_colored_logger(__name__)
 except (ImportError, Exception):
     logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
     logger = logging.getLogger(__name__)
-
-
-class ClusterSimilarity(BaseEstimator, TransformerMixin):
-    """Custom transformer for geographical clustering."""
-
-    def __init__(self, n_clusters=10, gamma=1.0, random_state=None):
-        self.n_clusters = n_clusters
-        self.gamma = gamma
-        self.random_state = random_state
-
-    def fit(self, X, y=None, sample_weight=None):
-        # NOTE: `init="random"` avoids numerical issues observed with k-means++ on this stack.
-        self.kmeans_ = KMeans(
-            n_clusters=self.n_clusters,
-            init="random",
-            n_init=10,
-            random_state=self.random_state,
-        )
-        self.kmeans_.fit(X, sample_weight=sample_weight)
-        return self
-
-    def transform(self, X):
-        cluster_labels = self.kmeans_.predict(X)
-        return np.expand_dims(cluster_labels, axis=1)
-
-    def get_feature_names_out(self, names=None):
-        return ["cluster_label"]
 
 
 class FeatureEngineer:
@@ -165,42 +147,44 @@ class FeatureEngineer:
             logger.error(f"Error uploading to GCS: {e}")
             raise
 
+    def upload_pipeline_to_gcs(self, pipeline: Optional[ColumnTransformer] = None) -> str:
+        """Upload fitted preprocessing pipeline to GCS next to engineered features."""
+        fitted_pipeline = pipeline if pipeline is not None else self.preprocessing_pipeline
+        if fitted_pipeline is None:
+            raise ValueError("Preprocessing pipeline is not fitted; run transform_data() first.")
+
+        try:
+            blob_path = self.config.resolved_gcs_pipeline_output_path
+            logger.info(
+                f"Uploading fitted preprocessing pipeline to GCS: gs://{self.config.bucket_name}/{blob_path}"
+            )
+
+            pipeline_buffer = io.BytesIO()
+            pickle.dump(fitted_pipeline, pipeline_buffer)
+            pipeline_buffer.seek(0)
+
+            blob = self.bucket.blob(blob_path)
+            blob.upload_from_file(pipeline_buffer, content_type="application/octet-stream")
+
+            gcs_uri = f"gs://{self.config.bucket_name}/{blob_path}"
+            logger.info(f"Uploaded preprocessing pipeline to: {gcs_uri}")
+            return gcs_uri
+
+        except Exception as e:
+            logger.error(f"Error uploading preprocessing pipeline to GCS: {e}")
+            raise
+
     def create_preprocessing_pipeline(
         self, num_attribs: List[str], cat_attribs: List[str]
     ) -> ColumnTransformer:
-        """Create sklearn preprocessing pipeline."""
-
-        num_pipeline = Pipeline(
-            [
-                ("impute", SimpleImputer(strategy="median")),
-                ("standardize", StandardScaler()),
-            ]
+        """Create sklearn preprocessing pipeline shared with serving."""
+        return build_preprocessing(
+            num_attribs=num_attribs,
+            cat_attribs=cat_attribs,
+            n_clusters=self.config.n_clusters,
+            gamma=self.config.gamma,
+            random_state=self.config.random_state,
         )
-
-        cat_pipeline = Pipeline(
-            [
-                ("impute", SimpleImputer(strategy="most_frequent")),
-                ("onehot", OneHotEncoder(handle_unknown="ignore")),
-            ]
-        )
-
-        preprocessing = ColumnTransformer(
-            [
-                ("num", num_pipeline, num_attribs),
-                ("cat", cat_pipeline, cat_attribs),
-                (
-                    "geo",
-                    ClusterSimilarity(
-                        n_clusters=self.config.n_clusters,
-                        gamma=self.config.gamma,
-                        random_state=self.config.random_state,
-                    ),
-                    ["latitude", "longitude"],
-                ),
-            ]
-        )
-
-        return preprocessing
 
     def transform_data(self, df: pd.DataFrame) -> Tuple[pd.DataFrame, TransformationResult]:
         """Apply feature engineering transformations."""
@@ -214,17 +198,8 @@ class FeatureEngineer:
             y = df[target_column]
             X = df.drop(columns=[target_column])
 
-            num_attribs = [
-                "longitude",
-                "latitude",
-                "housing_median_age",
-                "total_rooms",
-                "total_bedrooms",
-                "population",
-                "households",
-                "median_income",
-            ]
-            cat_attribs = ["ocean_proximity"]
+            num_attribs = list(NUMERIC_FEATURES)
+            cat_attribs = list(CATEGORICAL_FEATURES)
 
             logger.info("Creating preprocessing pipeline...")
             self.preprocessing_pipeline = self.create_preprocessing_pipeline(
@@ -624,6 +599,7 @@ class FeatureEngineer:
             df_transformed, result = self.transform_data(df)
 
             gcs_uri = self.upload_to_gcs(df_transformed)
+            pipeline_gcs_uri = self.upload_pipeline_to_gcs(self.preprocessing_pipeline)
 
             logger.info("=" * 70)
             logger.info("FEATURE ENGINEERING COMPLETED")
@@ -635,10 +611,12 @@ class FeatureEngineer:
                 logger.info(f"Optimal n_clusters: {optimal_n_clusters}")
                 logger.info(f"Optimal gamma: {optimal_gamma}")
             logger.info(f"GCS URI: {gcs_uri}")
+            logger.info(f"Pipeline GCS URI: {pipeline_gcs_uri}")
             logger.info("=" * 70)
 
             return {
                 "gcs_uri": gcs_uri,
+                "pipeline_gcs_uri": pipeline_gcs_uri,
                 "result": result,
                 "df_shape": df_transformed.shape,
                 "cluster_metrics": cluster_metrics,

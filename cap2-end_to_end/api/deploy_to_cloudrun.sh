@@ -9,6 +9,7 @@ set -e
 
 # Configuration
 PROJECT_ID="${GCP_PROJECT_ID}"
+GCS_BUCKET="${GCS_BUCKET:-${GCS_BUCKET_NAME}}"
 SERVICE_NAME="housing-price-api"
 REGION="${GCP_REGION:-us-central1}"
 IMAGE_NAME="gcr.io/${PROJECT_ID}/${SERVICE_NAME}"
@@ -66,7 +67,7 @@ gcloud run deploy ${SERVICE_NAME} \
     --max-instances 10 \
     --min-instances 0 \
     --allow-unauthenticated \
-    --set-env-vars "GCS_BUCKET_NAME=${GCS_BUCKET_NAME},GCP_PROJECT_ID=${PROJECT_ID}"
+    --set-env-vars "GCS_BUCKET=${GCS_BUCKET},GCP_PROJECT_ID=${PROJECT_ID}"
 
 # Get service URL
 SERVICE_URL=$(gcloud run services describe ${SERVICE_NAME} \

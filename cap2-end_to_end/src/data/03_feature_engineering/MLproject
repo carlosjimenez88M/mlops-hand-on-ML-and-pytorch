@@ -16,6 +16,11 @@ entry_points:
         default: "data/03-features/housing_features.csv"
         description: "Path in GCS for feature-engineered data"
 
+      gcs_pipeline_output_path:
+        type: string
+        default: "data/03-features/preprocessing_pipeline.pkl"
+        description: "Path in GCS for fitted preprocessing pipeline"
+
       artifact_name:
         type: string
         default: "housing_features"
@@ -65,6 +70,7 @@ entry_points:
         --input_artifact_name {input_artifact_name} \
         --gcs_input_path {gcs_input_path} \
         --gcs_output_path {gcs_output_path} \
+        --gcs_pipeline_output_path {gcs_pipeline_output_path} \
         --artifact_name {artifact_name} \
         --artifact_type {artifact_type} \
         --artifact_description {artifact_description} \
