@@ -1,5 +1,6 @@
 """API Configuration"""
 
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -13,8 +14,11 @@ class Settings(BaseSettings):
     MLFLOW_MODEL_STAGE: str = "Production"
     MLFLOW_TRACKING_URI: str = ""
 
-    # Model - GCS (fallback)
-    GCS_BUCKET: str = ""
+    # Model - GCS (fallback; accepts GCS_BUCKET or legacy GCS_BUCKET_NAME)
+    GCS_BUCKET: str = Field(
+        default="",
+        validation_alias=AliasChoices("GCS_BUCKET", "GCS_BUCKET_NAME"),
+    )
     GCS_MODEL_PATH: str = "models/trained/housing_price_model.pkl"
 
     # Model - Local (fallback)

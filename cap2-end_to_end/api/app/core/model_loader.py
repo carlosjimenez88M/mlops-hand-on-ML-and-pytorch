@@ -2,20 +2,21 @@
 Model loader for loading trained models from MLflow, GCS or local filesystem.
 """
 
+import io
 import logging
-import pickle
 from pathlib import Path
 from typing import Any, Optional
 
+import joblib
 import pandas as pd
 
-from app.core.preprocessor import HousingPreprocessor
+from app.core.features import RAW_REQUIRED_FEATURES, validate_serving_pipeline
 
 logger = logging.getLogger(__name__)
 
 
 class ModelLoader:
-    """Handles loading ML models from various sources."""
+    """Handles loading bundled ML pipelines from various sources."""
 
     def __init__(
         self,
@@ -45,20 +46,20 @@ class ModelLoader:
         self.mlflow_tracking_uri = mlflow_tracking_uri
         self._model: Optional[Any] = None
         self._model_version: str = "unknown"
-        self._preprocessor = HousingPreprocessor()
 
     def load_from_local(self, model_path: str) -> Any:
         """
-        Load model from local filesystem.
+        Load serving pipeline from local filesystem.
 
         Args:
-            model_path: Path to the model file
+            model_path: Path to the serialized pipeline file
 
         Returns:
-            Loaded model object
+            Loaded sklearn Pipeline object
 
         Raises:
             FileNotFoundError: If model file doesn't exist
+            ValueError: If artifact is a bare estimator without preprocessing
             Exception: If model loading fails
         """
         model_file = Path(model_path)
@@ -69,30 +70,33 @@ class ModelLoader:
         logger.info(f"Loading model from local path: {model_path}")
 
         try:
-            with open(model_file, "rb") as f:
-                model = pickle.load(f)
+            model = joblib.load(model_file)
+            model = validate_serving_pipeline(model)
 
             self._model_version = model_file.stem
             logger.info(f"Model loaded successfully: {self._model_version}")
             return model
 
+        except ValueError:
+            raise
         except Exception as e:
             logger.error(f"Failed to load model from {model_path}: {str(e)}")
-            raise Exception(f"Model loading failed: {str(e)}")
+            raise Exception(f"Model loading failed: {str(e)}") from e
 
     def load_from_gcs(self, bucket_name: str, blob_path: str) -> Any:
         """
-        Load model from Google Cloud Storage.
+        Load serving pipeline from Google Cloud Storage.
 
         Args:
             bucket_name: GCS bucket name
             blob_path: Path to model blob in bucket
 
         Returns:
-            Loaded model object
+            Loaded sklearn Pipeline object
 
         Raises:
             ImportError: If google-cloud-storage is not installed
+            ValueError: If artifact is a bare estimator without preprocessing
             Exception: If model loading fails
         """
         try:
@@ -106,28 +110,29 @@ class ModelLoader:
         logger.info(f"Loading model from GCS: gs://{bucket_name}/{blob_path}")
 
         try:
-            # Initialize GCS client
             client = storage.Client()
             bucket = client.bucket(bucket_name)
             blob = bucket.blob(blob_path)
 
-            # Download model to memory
             model_bytes = blob.download_as_bytes()
-            model = pickle.loads(model_bytes)
+            model = joblib.load(io.BytesIO(model_bytes))
+            model = validate_serving_pipeline(model)
 
             self._model_version = Path(blob_path).stem
             logger.info(f"Model loaded successfully from GCS: {self._model_version}")
             return model
 
+        except ValueError:
+            raise
         except Exception as e:
             logger.error(f"Failed to load model from GCS: {str(e)}")
-            raise Exception(f"GCS model loading failed: {str(e)}")
+            raise Exception(f"GCS model loading failed: {str(e)}") from e
 
     def load_from_mlflow(
         self, model_name: str, stage: Optional[str] = None, tracking_uri: Optional[str] = None
     ) -> Any:
         """
-        Load model from MLflow Model Registry.
+        Load serving pipeline from MLflow Model Registry.
 
         Args:
             model_name: Name of registered model
@@ -135,22 +140,22 @@ class ModelLoader:
             tracking_uri: MLflow tracking server URI
 
         Returns:
-            Loaded model object
+            Loaded sklearn Pipeline object
 
         Raises:
             ImportError: If mlflow is not installed
+            ValueError: If artifact is a bare estimator without preprocessing
             Exception: If model loading fails
         """
         try:
             import mlflow
-            import mlflow.pyfunc
+            import mlflow.sklearn
             from mlflow.exceptions import MlflowException
         except ImportError:
             raise ImportError(
                 "mlflow is required for MLflow model loading. Install with: pip install mlflow"
             )
 
-        # Set tracking URI if provided
         if tracking_uri:
             mlflow.set_tracking_uri(tracking_uri)
             logger.info(f"MLflow tracking URI: {tracking_uri}")
@@ -158,7 +163,6 @@ class ModelLoader:
             logger.info("Using default MLflow tracking URI")
 
         try:
-            # Build model URI
             if stage:
                 alias = stage.strip().lower().replace(" ", "_")
                 from mlflow.tracking import MlflowClient
@@ -177,7 +181,6 @@ class ModelLoader:
                         model_uri,
                     )
             else:
-                # Prefer canonical aliases, then fallback to latest version number.
                 from mlflow.tracking import MlflowClient
 
                 client = MlflowClient()
@@ -210,18 +213,19 @@ class ModelLoader:
                     model_uri = f"models:/{model_name}/{latest_version.version}"
                     logger.info("Loading latest MLflow model version: %s", model_uri)
 
-            # Load model
             model = mlflow.sklearn.load_model(model_uri)
+            model = validate_serving_pipeline(model)
 
-            # Extract version info
             self._model_version = model_uri
             logger.info(f"Model loaded successfully from MLflow: {self._model_version}")
 
             return model
 
+        except ValueError:
+            raise
         except Exception as e:
             logger.error(f"Failed to load model from MLflow: {str(e)}")
-            raise Exception(f"MLflow model loading failed: {str(e)}")
+            raise Exception(f"MLflow model loading failed: {str(e)}") from e
 
     def load_model(self) -> Any:
         """
@@ -229,10 +233,10 @@ class ModelLoader:
         Priority: MLflow > GCS > Local
 
         Returns:
-            Loaded model object
+            Loaded sklearn Pipeline object
 
         Raises:
-            ValueError: If no model path is configured
+            ValueError: If no model path is configured or artifact is invalid
             Exception: If all loading attempts fail
         """
         if self._model is not None:
@@ -273,39 +277,31 @@ class ModelLoader:
 
     def predict(self, features: Any) -> Any:
         """
-        Make predictions using loaded model.
+        Make predictions using loaded serving pipeline.
 
-        Accepts raw features and preprocesses them before prediction.
+        Passes raw features directly to the bundled preprocessing + model pipeline.
 
         Args:
-            features: Input features (DataFrame with raw features)
+            features: Input features (DataFrame or records with raw features)
 
         Returns:
             Model predictions
 
         Raises:
             RuntimeError: If model is not loaded
-            ValueError: If features are invalid
+            ValueError: If required raw columns are missing
         """
         if self._model is None:
             raise RuntimeError("Model not loaded. Call load_model() first.")
 
-        # Convert to DataFrame if not already
         if not isinstance(features, pd.DataFrame):
             features = pd.DataFrame(features)
 
-        # Preprocess features
-        try:
-            features_processed = self._preprocessor.transform(features)
-            logger.debug(f"Preprocessed {len(features)} instances")
-        except Exception as e:
-            logger.error(f"Preprocessing failed: {str(e)}")
-            raise ValueError(f"Feature preprocessing failed: {str(e)}")
+        missing_cols = set(RAW_REQUIRED_FEATURES) - set(features.columns)
+        if missing_cols:
+            raise ValueError(f"Missing required columns: {sorted(missing_cols)}")
 
-        # Make predictions
-        predictions = self._model.predict(features_processed)
-
-        return predictions
+        return self._model.predict(features[RAW_REQUIRED_FEATURES])
 
     @property
     def model_version(self) -> str:

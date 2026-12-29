@@ -15,11 +15,11 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
+import wandb
 from config import settings
 from downloader import DataDownloader
 from pydantic import ValidationError
 
-import wandb
 from models import DownloadConfig
 
 # ================================#

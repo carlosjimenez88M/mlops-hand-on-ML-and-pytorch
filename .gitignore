@@ -242,6 +242,9 @@ processed_data/
 
 # Model files (checkpoints, weights)
 models/
+# Keep Python schema packages under api/app/models
+!/cap2-end_to_end/api/app/models/
+!/cap2-end_to_end/api/app/models/*.py
 *.pth
 *.pt
 *.ckpt

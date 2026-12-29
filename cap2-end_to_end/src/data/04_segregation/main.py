@@ -8,9 +8,9 @@ import argparse
 import logging
 import sys
 
+import wandb
 from segregator import DataSegregator
 
-import wandb
 from models import SegregationConfig
 
 try:

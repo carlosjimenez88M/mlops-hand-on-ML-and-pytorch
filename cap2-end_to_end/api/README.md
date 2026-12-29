@@ -296,7 +296,7 @@ gcloud run deploy housing-price-api \
   --port 8080 \
   --memory 2Gi \
   --allow-unauthenticated \
-  --set-env-vars "GCS_BUCKET_NAME=your-bucket,GCP_PROJECT_ID=your-project"
+  --set-env-vars "GCS_BUCKET=your-bucket,GCP_PROJECT_ID=your-project"
 ```
 
 ### Using YAML Configuration

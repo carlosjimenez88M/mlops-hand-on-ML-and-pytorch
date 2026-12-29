@@ -9,10 +9,10 @@ import sys
 from argparse import ArgumentParser
 from pathlib import Path
 
+import wandb
 import yaml
 from model_selector import ModelSelector
 
-import wandb
 from models import (
     BestModelSummary,
     ModelCvMetrics,

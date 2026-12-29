@@ -83,3 +83,9 @@ ignore = [
 [tool.ruff.lint.per-file-ignores]
 "tests/**/*.py" = ["E402"]
 "api/tests/**/*.py" = ["E402"]
+
+# Declare these explicitly: otherwise ruff classifies them by whether the
+# git-ignored models/ and wandb/ directories exist, and local runs disagree with CI.
+[tool.ruff.lint.isort]
+known-first-party = ["models"]  # each pipeline step has its own models.py
+known-third-party = ["wandb"]
