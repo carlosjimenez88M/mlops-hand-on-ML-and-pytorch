@@ -169,9 +169,10 @@ class ModelLoader:
 
                 client = MlflowClient()
                 try:
-                    client.get_model_version_by_alias(name=model_name, alias=alias)
-                    model_uri = f"models:/{model_name}@{alias}"
-                    logger.info(f"Loading model from MLflow alias: {model_uri}")
+                    # Load by number: the alias can move while this process keeps serving.
+                    aliased = client.get_model_version_by_alias(name=model_name, alias=alias)
+                    model_uri = f"models:/{model_name}/{aliased.version}"
+                    logger.info(f"MLflow alias '{alias}' points to {model_uri}")
                 except MlflowException:
                     model_uri = f"models:/{model_name}/{stage}"
                     logger.info(

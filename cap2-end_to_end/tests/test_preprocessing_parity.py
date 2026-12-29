@@ -209,6 +209,7 @@ def test_step03_step07_and_api_share_fitted_preprocessing(tmp_path: Path, monkey
             "active_run",
             lambda: SimpleNamespace(info=SimpleNamespace(run_id="run-123")),
         )
+        monkeypatch.setattr(step07_main.mlflow, "log_input", lambda *args, **kwargs: None)
         monkeypatch.setattr(step07_main.mlflow, "log_param", lambda *args, **kwargs: None)
         monkeypatch.setattr(step07_main.mlflow, "log_params", lambda *args, **kwargs: None)
         monkeypatch.setattr(step07_main.mlflow, "log_metrics", lambda *args, **kwargs: None)

@@ -11,6 +11,7 @@ from typing import Any
 
 import mlflow
 import mlflow.sklearn
+import pandas as pd
 import yaml
 from mlflow.tracking import MlflowClient
 
@@ -71,6 +72,18 @@ class RegistrationWorkflow:
 
         payload.setdefault("model_type", SupportedModelType.RANDOM_FOREST.value)
         return SweepBestParamsFile(**payload)
+
+    def _log_split(self, frame: pd.DataFrame, gcs_path: str, context: str) -> None:
+        """Record the digest and address of a split, to match it with step 04's record."""
+        mlflow.log_input(
+            mlflow.data.from_pandas(
+                frame,
+                source=f"gs://{self.config.bucket_name}/{gcs_path}",
+                targets=self.config.target_column,
+                name=f"housing_data_{context}",
+            ),
+            context=context,
+        )
 
     @staticmethod
     def _register_model_to_mlflow(
@@ -209,9 +222,11 @@ class RegistrationWorkflow:
 
         with run_context:
             train_df = self.repository.download_dataframe(self.config.gcs_train_path)
+            self._log_split(train_df, self.config.gcs_train_path, "training")
             x_train, y_train = prepare_data(train_df, self.config.target_column)
 
             test_df = self.repository.download_dataframe(self.config.gcs_test_path)
+            self._log_split(test_df, self.config.gcs_test_path, "testing")
             x_test, y_test = prepare_data(test_df, self.config.target_column)
 
             feature_columns = x_train.columns.tolist()

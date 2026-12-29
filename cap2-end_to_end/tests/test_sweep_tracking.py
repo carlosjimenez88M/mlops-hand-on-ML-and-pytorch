@@ -55,7 +55,8 @@ def test_sweep_tracks_trials_and_scores_test_once(tmp_path: Path, monkeypatch):
         try:
             mlflow.set_tracking_uri(tracking_uri)
             mlflow.create_experiment("sweep-test", artifact_location=(tmp_path / "art").as_uri())
-            mlflow.set_experiment("sweep-test")
+            # Not set_experiment(): its choice would outlive this test.
+            monkeypatch.setenv("MLFLOW_EXPERIMENT_NAME", "sweep-test")
             sweep_id, output_path = workflow.run()
             client = mlflow.MlflowClient()
             sweep_run = client.get_run(sweep_id)
@@ -70,6 +71,10 @@ def test_sweep_tracks_trials_and_scores_test_once(tmp_path: Path, monkeypatch):
     assert evaluated_sizes.count(60) == 1
     assert set(evaluated_sizes) == {60, 80}
 
+    assert {item.dataset.name for item in sweep_run.inputs.dataset_inputs} == {
+        "housing_data_training",
+        "housing_data_testing",
+    }
     assert len(trials) == 12
     complete = [run for run in trials if run.data.tags["trial_state"] == "complete"]
     best = min(complete, key=lambda run: run.data.metrics["cv_wmape"])

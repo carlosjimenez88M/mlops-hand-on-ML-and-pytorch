@@ -11,6 +11,7 @@ from typing import Any
 import mlflow
 import numpy as np
 import optuna
+import pandas as pd
 import yaml
 from sklearn.model_selection import KFold
 
@@ -59,10 +60,12 @@ class BayesianSweepWorkflow:
         """Load and prepare train/test data a single time for all sweep runs."""
         logger.info("Loading training data from GCS...")
         train_df = self.repository.download_dataframe(self.config.gcs_train_path)
+        self._log_split(train_df, self.config.gcs_train_path, "training")
         self.x_train, self.y_train = prepare_data(train_df, self.config.target_column)
 
         logger.info("Loading test data from GCS...")
         test_df = self.repository.download_dataframe(self.config.gcs_test_path)
+        self._log_split(test_df, self.config.gcs_test_path, "testing")
         self.x_test, self.y_test = prepare_data(test_df, self.config.target_column)
 
         self.feature_names = self.x_train.columns.tolist()
@@ -71,6 +74,18 @@ class BayesianSweepWorkflow:
         logger.info("  Train: %s", self.x_train.shape)
         logger.info("  Test: %s", self.x_test.shape)
         logger.info("  Features: %s", len(self.feature_names))
+
+    def _log_split(self, frame: pd.DataFrame, gcs_path: str, context: str) -> None:
+        """Record the digest and address of a split, to match it with step 04's record."""
+        mlflow.log_input(
+            mlflow.data.from_pandas(
+                frame,
+                source=f"gs://{self.config.bucket_name}/{gcs_path}",
+                targets=self.config.target_column,
+                name=f"housing_data_{context}",
+            ),
+            context=context,
+        )
 
     def _load_custom_random_forest_config(self) -> dict[str, Any] | None:
         """Load custom RF sweep config when available."""
@@ -188,7 +203,6 @@ class BayesianSweepWorkflow:
         logger.info("Model selected for tuning: %s", self.config.best_model_type.value)
         logger.info("Sweep trials: %s", self.config.sweep_count)
 
-        self._load_data_once()
         sweep_config = self._build_sweep_config()
         metric_name = sweep_config["metric"]["name"]
         goal = sweep_config["metric"]["goal"]
@@ -196,6 +210,7 @@ class BayesianSweepWorkflow:
         # Under `mlflow run` this resumes the run created by the orchestrator.
         with mlflow.start_run(run_name="06_sweep") as sweep_run:
             sweep_id = sweep_run.info.run_id
+            self._load_data_once()
             mlflow.log_dict(sweep_config, "sweep_config.yaml")
 
             study = optuna.create_study(
